@@ -53,6 +53,7 @@
   "intel.assetDetail.keyIssuesGeneratingAria": "Формируется список ключевых вопросов",
   "intel.assetDetail.liveVia": "Данные в реальном времени от {provider}.",
   "intel.assetDetail.liveViaUpdated": "Данные в реальном времени от {provider} • Обновлено {ago}.",
+  "intel.assetDetail.navVia": "NAV от {provider} • {date}.",
   "intel.assetDetail.loadError": "Не удалось загрузить данные об активе. Возможно, финансовый инструмент не найден или сервер недоступен.",
   "intel.assetDetail.luciusTake": "Мнение Lucius о вашей позиции",
   "intel.assetDetail.nextEarnings": "Следующая публикация финансовой отчётности: {when}",

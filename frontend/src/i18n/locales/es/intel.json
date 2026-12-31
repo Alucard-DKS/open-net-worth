@@ -53,6 +53,7 @@
   "intel.assetDetail.keyIssuesGeneratingAria": "Se están generando las cuestiones clave",
   "intel.assetDetail.liveVia": "En directo vía {provider}.",
   "intel.assetDetail.liveViaUpdated": "En directo vía {provider} • Actualizado {ago}.",
+  "intel.assetDetail.navVia": "NAV vía {provider} • {date}.",
   "intel.assetDetail.loadError": "No se pudieron cargar los datos del activo. Puede que no se encuentre el instrumento o que el servidor no esté disponible.",
   "intel.assetDetail.luciusTake": "La opinión de Lucius sobre tu posición",
   "intel.assetDetail.nextEarnings": "Próxima presentación de resultados: {when}",

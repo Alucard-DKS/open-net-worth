@@ -1297,18 +1297,37 @@ async def run_price_check() -> int:
             seen.add(t.upper())
             poll.append(t)
 
+    fund_codes = {
+        r.get("price_source_id")
+        for r in all_rows
+        if r.get("price_source") == "cn_fund" and r.get("price_source_id")
+    }
+    fund_poll = [t for t in poll if t in fund_codes]
+    market_poll = [t for t in poll if t not in fund_codes]
     try:
-        statuses = await asyncio.to_thread(market_status, poll, with_reopens=False)
+        statuses = (
+            await asyncio.to_thread(market_status, market_poll, with_reopens=False)
+            if market_poll
+            else {}
+        )
     except Exception as exc:
         logger.warning("price_monitor: market_status failed (%s) — polling all", exc)
         statuses = {}
-    open_tickers = [t for t in poll if statuses.get(t, {}).get("is_open", True)]
+    open_tickers = [t for t in market_poll if statuses.get(t, {}).get("is_open", True)] + fund_poll
     if not open_tickers:
         logger.info("price_monitor: all watched/held markets closed — skipping fetch")
         return 0
 
     try:
-        prices_result = await asyncio.to_thread(fetch_live, open_tickers, [])
+        if fund_poll:
+            prices_result = await asyncio.to_thread(
+                fetch_live,
+                [t for t in open_tickers if t not in fund_codes],
+                [],
+                fund_codes=fund_poll,
+            )
+        else:
+            prices_result = await asyncio.to_thread(fetch_live, open_tickers, [])
     except Exception as exc:
         logger.error("price_monitor: fetch_live failed: %s", exc)
         return 0

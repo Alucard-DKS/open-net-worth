@@ -38,6 +38,7 @@ class AssetClass(str, Enum):
 class PriceSource(str, Enum):
     yahoo = "yahoo"
     coingecko = "coingecko"
+    cn_fund = "cn_fund"
     manual = "manual"
 
 

@@ -403,7 +403,7 @@ export interface AssetPriceSeries {
 }
 
 export type MarketDataState = 'live' | 'stale' | 'unavailable'
-export type MarketDataProvider = 'yahoo' | 'coingecko' | null
+export type MarketDataProvider = 'yahoo' | 'coingecko' | 'eastmoney_fund' | null
 
 export type SeriesTimeframe = '1D' | '5D' | '1M' | '6M' | 'YTD' | '1Y' | '5Y' | 'MAX'
 

@@ -53,6 +53,7 @@
   "intel.assetDetail.keyIssuesGeneratingAria": "Kernthemen werden erstellt",
   "intel.assetDetail.liveVia": "Live über {provider}.",
   "intel.assetDetail.liveViaUpdated": "Live über {provider} • Aktualisiert {ago}.",
+  "intel.assetDetail.navVia": "NAV über {provider} • {date}.",
   "intel.assetDetail.loadError": "Die Daten konnten nicht geladen werden. Das Wertpapier wurde eventuell nicht gefunden oder der Server ist nicht erreichbar.",
   "intel.assetDetail.luciusTake": "Lucius’ Einschätzung deiner Position",
   "intel.assetDetail.nextEarnings": "Nächste Quartalszahlen: {when}",

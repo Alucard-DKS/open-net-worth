@@ -287,6 +287,22 @@ def _coingecko_config(row: Row, have: Have, ctx: dict) -> dict:
     }
 
 
+def _cn_fund_health(ctx: dict) -> dict:
+    from backend.services.cn_fund_nav import provider_health
+
+    return provider_health()
+
+
+def _cn_fund_config(row: Row, have: Have, ctx: dict) -> dict:
+    health = _cn_fund_health(ctx)
+    return {
+        "last_ok_at": health.get("last_ok_at"),
+        "last_error_at": health.get("last_error_at"),
+        "failure_streak": health.get("failure_streak", 0),
+        "last_error": health.get("last_error"),
+    }
+
+
 def _search_config(row: Row, have: Have, ctx: dict) -> dict:
     if "search_default" not in ctx:
         from backend.db.search_config_store import SearchConfigStore
@@ -725,6 +741,15 @@ _KINDS: tuple[ConnectorKind, ...] = (
         fixed_note="Use Edit configuration to change its saved API key instead.",
         public_config=_coingecko_config,
         error=_price_source_error(_market_status),
+    ),
+    _kind(
+        "cn_fund",
+        "Eastmoney Fund NAV",
+        _always,
+        pausable=False,
+        fixed_note="It is a built-in daily NAV source and holds no credentials to clear.",
+        public_config=_cn_fund_config,
+        error=_price_source_error(_cn_fund_health),
     ),
     _kind(
         "web_search",

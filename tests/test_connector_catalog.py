@@ -27,6 +27,7 @@ def test_catalog_lists_every_kind_the_migration_creates():
         "rest",
         "yahoo_finance",
         "coingecko",
+        "cn_fund",
         "web_search",
         "mcp",
     }
@@ -34,7 +35,11 @@ def test_catalog_lists_every_kind_the_migration_creates():
 
 
 def test_only_the_price_sources_cannot_be_paused():
-    assert {k for k, v in CATALOG.items() if not v.pausable} == {"yahoo_finance", "coingecko"}
+    assert {k for k, v in CATALOG.items() if not v.pausable} == {
+        "yahoo_finance",
+        "coingecko",
+        "cn_fund",
+    }
 
 
 def test_only_search_and_mcp_have_many_instances():

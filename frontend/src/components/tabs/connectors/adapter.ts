@@ -38,6 +38,7 @@ const UNLISTED_FAMILIES: Record<string, ConnectorFamily[]> = {
   // One per API the user added (`rest:<slug>`); the catalog only has the entry that adds one.
   rest: ['API'],
   yodlee: ['Data source'],
+  cn_fund: ['Data source'],
 }
 
 /** The fallback category glyph + tint per kind. A connector with a licensed brand mark shows
@@ -58,6 +59,7 @@ const PRESENTATION: Record<string, { icon: string; hue: string }> = {
   ibkr: { icon: 'investments', hue: 'var(--ibkr)' },
   yahoo_finance: { icon: 'investments', hue: 'var(--cash-c)' },
   coingecko: { icon: 'investments', hue: 'var(--crypto)' },
+  cn_fund: { icon: 'investments', hue: 'var(--cash-c)' },
   web_search: { icon: 'search', hue: 'var(--warn)' },
   mcp: { icon: 'cpu', hue: 'var(--apt)' },
 }
@@ -112,6 +114,7 @@ const DEVELOPERS: Record<string, { name: string; url: string }> = {
   // comment on the non-MCP "Developed by" line for the full reasoning).
   yahoo_finance: { name: 'Open Net Worth', url: 'https://opennetworth.ai' },
   coingecko: { name: 'Open Net Worth', url: 'https://opennetworth.ai' },
+  cn_fund: { name: 'Open Net Worth', url: 'https://opennetworth.ai' },
   'web_search:duckduckgo': { name: 'DuckDuckGo', url: 'https://duckduckgo.com/' },
   'web_search:tavily': {
     name: 'Tavily AI',

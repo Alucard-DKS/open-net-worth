@@ -41,6 +41,12 @@ describe('a connected connector’s family', () => {
     expect(api.families).toEqual(['API'])
   })
 
+  it('shows the built-in Eastmoney fund NAV provider as a data source', () => {
+    const fund = toEntry({ ...native('cn_fund'), name: 'Eastmoney Fund NAV' })
+    expect(fund.families).toEqual(['Data source'])
+    expect(fund.hue).toBe('var(--cash-c)')
+  })
+
   it('gives each API its own tint, from its id, so a rename does not recolour it', () => {
     const tint = (id: string, name: string) => toEntry({ ...native(id), kind: 'rest', name }).hue
     expect(tint('rest:acme_bank', 'Acme Bank')).toBe(tint('rest:acme_bank', 'Renamed'))

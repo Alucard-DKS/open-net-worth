@@ -400,7 +400,8 @@ def price_series(instrument_id: str, timeframe: str = "1M") -> dict:
         "price_source_id": price_source_id,
         "currency": currency,
         "points": points,
-        "intraday_available": timeframe == "1D" and bool(points),
+        # A fund's 1D comparison is two confirmed daily NAVs, never an intraday tape.
+        "intraday_available": timeframe == "1D" and bool(points) and source != "cn_fund",
         "ohlc_available": ohlc_available,
         **market_data,
     }
@@ -1222,14 +1223,33 @@ def read_asset_detail(
     try:
         from backend.services.prices import fetch_live
 
-        tickers = [r.get("ticker") for r in rows if r.get("ticker")]
+        tickers = [
+            r.get("ticker") for r in rows if r.get("ticker") and r.get("price_source") != "cn_fund"
+        ]
+        fund_codes = sorted(
+            {
+                r.get("price_source_id")
+                for r in rows
+                if r.get("price_source") == "cn_fund" and r.get("price_source_id")
+            }
+        )
         pid = inst.get("price_source_id") or ""
-        if pid and pid not in tickers:
+        if pid and inst.get("price_source") == "cn_fund" and pid not in fund_codes:
+            fund_codes.append(pid)
+        elif pid and inst.get("price_source") != "cn_fund" and pid not in tickers:
             tickers.append(pid)
-        if tickers:
+        if tickers or fund_codes:
+            fund_kwargs = {"fund_codes": fund_codes} if fund_codes else {}
             live = fetch_live(
-                tickers, [], False, allow_stale=True, record_history=record_price_history
+                tickers,
+                ["CNY"] if fund_codes else [],
+                False,
+                allow_stale=True,
+                record_history=record_price_history,
+                **fund_kwargs,
             )
+            if live.get("fx"):
+                fx = live["fx"]
             # `extended` was missing here (owner-reproduced live bug, 2026-09-01: PLTR's
             # Your Position market value/unrealized P&L stayed pinned to the regular close
             # while the headline price above already showed a live pre-market print) —

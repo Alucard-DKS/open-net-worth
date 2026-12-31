@@ -53,6 +53,7 @@
   "intel.assetDetail.keyIssuesGeneratingAria": "正在生成关键问题",
   "intel.assetDetail.liveVia": "实时数据来自 {provider}。",
   "intel.assetDetail.liveViaUpdated": "实时数据来自 {provider} • 更新于 {ago}。",
+  "intel.assetDetail.navVia": "净值来自 {provider} • {date}。",
   "intel.assetDetail.loadError": "无法加载资产数据。可能找不到该标的，或服务器不可用。",
   "intel.assetDetail.luciusTake": "Lucius 对你持仓的看法",
   "intel.assetDetail.nextEarnings": "下次财报：{when}",

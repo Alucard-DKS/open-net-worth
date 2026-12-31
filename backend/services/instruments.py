@@ -286,18 +286,24 @@ def _pin_facts(
     EUR (owner incident 2026-08-28): every valuation of the position was silently
     wrong by the EUR/USD rate. So: yahoo → a live fetch, None when unconfirmed (the
     caller decides whether None means REFUSE, on a mint, or keep-the-row, on a
-    refresh); coingecko → USD by definition of the API (vs=usd), no fetch; manual →
-    the caller's explicit quote_currency, refusing when absent; any other source →
-    refused, never mint an instrument against a feed we cannot query."""
+    refresh); coingecko → USD by definition of the API (vs=usd), no fetch; cn_fund →
+    a confirmed mainland public-fund NAV, always quoted CNY; manual → the caller's
+    explicit quote_currency, refusing when absent; any other source → refused, never
+    mint an instrument against a feed we cannot query."""
     src = (price_source or "").lower()
     if src == "yahoo":
         return _resolve_yahoo(price_source_id)
     if src == "coingecko":
         return {"quote_currency": "USD"}
+    if src == "cn_fund":
+        from backend.services.cn_fund_nav import fetch_facts
+
+        return fetch_facts(price_source_id)
     if src == "manual":
         return {"quote_currency": _manual_quote_currency(quote_currency)}
     raise ValidationError(
-        f"unknown price_source {price_source!r} — expected 'yahoo', 'coingecko' or 'manual'",
+        f"unknown price_source {price_source!r} — expected 'yahoo', 'coingecko', "
+        "'cn_fund' or 'manual'",
         field="price_source",
         value=price_source,
     )
@@ -701,8 +707,11 @@ def _rebind_key(store: InstrumentStore, inst: dict, changes: dict) -> tuple[dict
     new_source = old_source
     if changes.get("price_source") is not None:
         new_source = str(changes["price_source"]).strip().lower()
-        if new_source not in ("yahoo", "coingecko", "manual"):
-            return {}, f"price_source must be 'yahoo', 'coingecko' or 'manual', not {new_source!r}"
+        if new_source not in ("yahoo", "coingecko", "cn_fund", "manual"):
+            return {}, (
+                f"price_source must be 'yahoo', 'coingecko', 'cn_fund' or 'manual', "
+                f"not {new_source!r}"
+            )
     new_id = old_id
     if changes.get("price_source_id") is not None:
         new_id = str(changes["price_source_id"]).strip()
@@ -716,7 +725,7 @@ def _rebind_key(store: InstrumentStore, inst: dict, changes: dict) -> tuple[dict
                 f"price_source_id {new_id!r} looks like a price, not an id — pass it as "
                 "manual_price"
             )
-    elif new_source == "manual" and old_source in ("yahoo", "coingecko"):
+    elif new_source == "manual" and old_source in ("yahoo", "coingecko", "cn_fund"):
         # The feed's key no longer prices this instrument; kept, the live quote would still
         # win over the manual mark in valuation.
         new_id = ""
@@ -777,6 +786,18 @@ def _rebind_key(store: InstrumentStore, inst: dict, changes: dict) -> tuple[dict
         if explicit_cc and explicit_cc != "USD":
             return {}, "coingecko instruments are quoted in USD (the API prices vs=usd)"
         rebind["quote_currency"] = "USD"
+    elif new_source == "cn_fund":
+        from backend.services.cn_fund_nav import fetch_facts
+
+        facts = fetch_facts(new_id)
+        if facts is None:
+            return {}, (
+                f"cn_fund could not confirm {new_id!r} (no published unit NAV) — "
+                "refusing to re-bind to an unverified fund code"
+            )
+        if explicit_cc and explicit_cc != "CNY":
+            return {}, "cn_fund instruments are quoted in CNY (the fund's unit NAV currency)"
+        rebind["quote_currency"] = "CNY"
     else:
         cc = explicit_cc or (inst.get("quote_currency") or "").strip().upper()
         if not cc:

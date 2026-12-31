@@ -26,8 +26,9 @@ Instrument schema:
                       lives in asset_subclass. "etf" passed here is collapsed to "equity".
     asset_subclass  : str            WRAPPER/form: stock|etf|etp|etc|coin|stablecoin|precious_metal|physical|index|reit...
     quote_currency  : ISO code       currency the instrument is PRICED in
-    price_source    : "yahoo" | "coingecko" | "manual"
-    price_source_id : str            yahoo symbol ("ONWAI.DE") OR coingecko id ("solana")
+    price_source    : "yahoo" | "coingecko" | "cn_fund" | "manual"
+    price_source_id : str            yahoo symbol ("ONWAI.DE"), coingecko id ("solana"),
+                                     or six-digit mainland public-fund code ("009690")
     precision       : int            display decimals for quantity (crypto wants 8)
     unit            : str            holding unit ("" = native share/coin; "g","ozt","tael"… for physical metal)
     quote_per_unit  : float          native-quote-units per holding unit (default 1.0; value = qty × price × this)
@@ -57,7 +58,7 @@ from backend.db.payload_store import PayloadTableStore
 # Economic exposure, not wrapper. "etf" is intentionally absent: a fund is classified by its
 # underlying exposure (a gold ETF is `commodity`), with the ETF-ness recorded in asset_subclass.
 ASSET_CLASSES = {"equity", "crypto", "commodity", "cash", "bond", "property", "option"}
-PRICE_SOURCES = {"yahoo", "coingecko", "manual"}
+PRICE_SOURCES = {"yahoo", "coingecko", "cn_fund", "manual"}
 
 # Fixed-income subtypes (bonds-first-class RFC). "" = generic/unknown.
 #   market = individual market bond (manual clean price as % of par)
@@ -72,6 +73,7 @@ BOND_SUBTYPES = {"", "market", "ssb", "tbill", "etf", "fd"}
 # derivatives). We only reject control characters (0x00-0x1F, 0x7F) and enforce a cap.
 _MANUAL_PRICE_SOURCE_ID_MAX_LEN = 128
 _MANUAL_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_CN_FUND_CODE_RE = re.compile(r"\d{6}")
 
 
 def _now() -> str:
@@ -211,13 +213,23 @@ def _validate_price_source_id(pid: str, price_source: str) -> None:
 
     Empty string is always accepted (manual-priced instruments may omit the id).
 
-    Two tiers:
+    Three tiers:
     - yahoo / coingecko: strict charset — letters, digits, . - ^ = _ only (max 64).
       These ids are interpolated into URLs so / ? # : @ whitespace are all blocked.
       re.fullmatch is used so a trailing \\n does NOT match.
+    - cn_fund: exactly six digits — a mainland public-fund code, quoted directly from
+      the fund NAV provider and never sent to Yahoo as a ticker.
     - manual: loose check — only reject control chars and enforce a 128-char cap.
       Manual ids (e.g. "ibkr:AAPL  240119C00150000") are internal reference strings
       that never reach a URL fetcher, so : and spaces are permitted."""
+    if price_source == "cn_fund":
+        if not _CN_FUND_CODE_RE.fullmatch(pid or ""):
+            raise ValidationError(
+                "a cn_fund price_source_id must be exactly six digits (the fund code)",
+                field="price_source_id",
+                value=pid,
+            )
+        return
     if not pid:
         return
     if price_source in ("yahoo", "coingecko"):
@@ -258,6 +270,8 @@ def _make_instrument(data: dict) -> dict:
     # definitional, not a fabrication — which is why the pin runs BEFORE the refuse below.)
     if price_source == "coingecko":
         quote_currency = "USD"
+    elif price_source == "cn_fund":
+        quote_currency = "CNY"
     elif not quote_currency:
         # Fail closed. A fabricated "USD" here is exactly how KSTL.DE shipped as a USD
         # instrument while priced in EUR (owner incident 2026-08-28): a caller-supplied

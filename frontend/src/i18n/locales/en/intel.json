@@ -53,6 +53,7 @@
   "intel.assetDetail.keyIssuesGeneratingAria": "Key issues are generating",
   "intel.assetDetail.liveVia": "Live via {provider}.",
   "intel.assetDetail.liveViaUpdated": "Live via {provider} • Updated {ago}.",
+  "intel.assetDetail.navVia": "NAV via {provider} • {date}.",
   "intel.assetDetail.loadError": "Could not load asset data. The instrument may not be found or the server is unavailable.",
   "intel.assetDetail.luciusTake": "Lucius's take on your position",
   "intel.assetDetail.nextEarnings": "Next earnings report: {when}",

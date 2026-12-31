@@ -146,7 +146,16 @@ def _refresh_prices(rows: list[dict]) -> tuple[dict, dict, dict]:
     """
     from backend.services import prices as prices_service
 
-    tickers = sorted({r.get("ticker") for r in rows if r.get("ticker")})
+    fund_codes = sorted(
+        {
+            r.get("price_source_id")
+            for r in rows
+            if r.get("price_source") == "cn_fund" and r.get("price_source_id") and r.get("ticker")
+        }
+    )
+    tickers = sorted(
+        {r.get("ticker") for r in rows if r.get("ticker") and r.get("price_source") != "cn_fund"}
+    )
     accounts = ledger_service.accounts.query_accounts()
     assets = OwnedAssetsStore().query_assets(include_archived=False)
     currencies = sorted(
@@ -154,10 +163,18 @@ def _refresh_prices(rows: list[dict]) -> tuple[dict, dict, dict]:
         | {r.get("cost_currency") for r in rows if r.get("cost_currency")}
         | {r.get("currency") for r in [*rows, *accounts, *assets] if r.get("currency")}
     )
+    if fund_codes and "CNY" not in currencies:
+        currencies.append("CNY")
+        currencies.sort()
     try:
         # allow_stale: a tab must never wait on a throttled provider — last-known quotes
         # now, refresh in the background (ADR 2026-08-12-provider-fetches-never-block…).
-        live = prices_service.fetch_live(list(tickers), list(currencies), allow_stale=True)
+        if fund_codes:
+            live = prices_service.fetch_live(
+                list(tickers), list(currencies), allow_stale=True, fund_codes=fund_codes
+            )
+        else:
+            live = prices_service.fetch_live(list(tickers), list(currencies), allow_stale=True)
     except Exception:
         _log.warning("portfolio: live price fetch failed; using last-known prices", exc_info=True)
         return {}, {}, {}

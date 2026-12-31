@@ -565,16 +565,21 @@ export function AssetDetailView({ instrumentId, seedName, seedTicker }: Props) {
           ? `${t('intel.assetDetail.dataVia', { assetClass: data.asset.asset_class })} `
           : ''}
         {price.state === 'live' && price.provider
-          ? `${
-              price.as_of
-                ? t('intel.assetDetail.liveViaUpdated', {
-                    provider: price.provider === 'yahoo' ? 'Yahoo Finance' : 'CoinGecko',
-                    ago: timeAgo(price.as_of),
-                  })
-                : t('intel.assetDetail.liveVia', {
-                    provider: price.provider === 'yahoo' ? 'Yahoo Finance' : 'CoinGecko',
-                  })
-            } `
+          ? price.provider === 'eastmoney_fund'
+            ? `${t('intel.assetDetail.navVia', {
+                provider: 'Eastmoney',
+                date: price.as_of ?? '',
+              })} `
+            : `${
+                price.as_of
+                  ? t('intel.assetDetail.liveViaUpdated', {
+                      provider: price.provider === 'yahoo' ? 'Yahoo Finance' : 'CoinGecko',
+                      ago: timeAgo(price.as_of),
+                    })
+                  : t('intel.assetDetail.liveVia', {
+                      provider: price.provider === 'yahoo' ? 'Yahoo Finance' : 'CoinGecko',
+                    })
+              } `
           : ''}
         {t('intel.assetDetail.factsAiDisclaimer')}
       </Text>

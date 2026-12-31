@@ -14,14 +14,26 @@ from backend.ai.tools.schema_from_model import ToolInput, schema_of
 class GetLivePricesInput(ToolInput):
     """Schema-of-record for ``get_live_prices`` (see ``schema_from_model``)."""
 
-    tickers: List[str] = Field(min_length=1, description="e.g. ['MSFT', 'BTC-USD']")
+    tickers: List[str] = Field(
+        default_factory=list,
+        description="Yahoo/CoinGecko symbols, e.g. ['MSFT', 'BTC-USD']. May be empty when fund_codes is given.",
+    )
     currencies: Optional[List[str]] = Field(default=None, description="e.g. ['USD', 'EUR', 'VND']")
+    fund_codes: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            "Six-digit mainland China public open-end fund codes, e.g. ['009690']. These "
+            "return the latest confirmed unit NAV and its NAV date (CNY), not an intraday quote."
+        ),
+    )
 
 
 @tool(
     "get_live_prices",
     description=(
-        "Fetch current market prices for a list of tickers (Yahoo Finance / CoinGecko). Use "
+        "Fetch current market prices for a list of tickers (Yahoo Finance / CoinGecko), or "
+        "the latest confirmed daily unit NAV of mainland public open-end funds via `fund_codes` "
+        "(source cn_fund; CNY, with `prev_prices` being the prior confirmed NAV). Use "
         'the `resolved` field for "what is the price right now" — it already prefers a live '
         "pre/post-market print over the regular-session `prices` value when one is active, "
         "matching what the app's own UI shows. `prices`/`extended` are the raw split behind "
@@ -45,7 +57,13 @@ async def get_live_prices(input_data: dict):
     currencies = list(
         dict.fromkeys([*(input_data.get("currencies") or []), *quote_currencies(tickers)])
     )
-    result = _root.fetch_live(tickers, currencies, include_names=True, record_history=False)
+    fund_codes = list(input_data.get("fund_codes") or [])
+    if fund_codes and "CNY" not in currencies:
+        currencies.append("CNY")
+    kwargs = {"fund_codes": fund_codes} if fund_codes else {}
+    result = _root.fetch_live(
+        tickers, currencies, include_names=True, record_history=False, **kwargs
+    )
     return json.dumps(result), None
 
 

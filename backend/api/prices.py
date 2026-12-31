@@ -31,9 +31,16 @@ from backend.services.prices import (  # noqa: E402, F401 — re-exports for cal
 
 
 @router.get("/api/prices")
-async def get_prices(tickers: str = "", fx: str = "", include_names: bool = False):
+async def get_prices(
+    tickers: str = "",
+    fx: str = "",
+    include_names: bool = False,
+    fund_codes: str = "",
+):
     ticker_list = [t.strip() for t in tickers.split(",") if t.strip()]
     currency_list = [c.strip() for c in fx.split(",") if c.strip()]
+    funds = [c.strip() for c in fund_codes.split(",") if c.strip()]
+    fund_kwargs = {"fund_codes": funds} if funds else {}
     try:
         # fetch_live is a real Yahoo/CoinGecko network round-trip (multiple seconds under
         # rate-limiting). Offload it via asyncio.to_thread (same pattern as the connector sync
@@ -44,7 +51,11 @@ async def get_prices(tickers: str = "", fx: str = "", include_names: bool = Fals
         # shared pool.
         data = await asyncio.to_thread(
             lambda: fetch_live(
-                ticker_list, currency_list, include_names=include_names, allow_stale=True
+                ticker_list,
+                currency_list,
+                include_names=include_names,
+                allow_stale=True,
+                **fund_kwargs,
             )
         )
     except Exception as e:

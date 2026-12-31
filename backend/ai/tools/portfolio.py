@@ -501,17 +501,21 @@ class ResolveInstrumentItem(ToolInput):
     asset_class: Optional[str] = Field(default=None, description="Economic EXPOSURE — see above.")
     asset_subclass: Optional[str] = Field(default=None, description="Wrapper/form — see above.")
     price_source: Optional[str] = Field(
-        default=None, description="Optional override: yahoo|coingecko|manual"
+        default=None, description="Optional override: yahoo|coingecko|cn_fund|manual"
     )
     price_source_id: Optional[str] = Field(
-        default=None, description="Optional override: yahoo symbol or coingecko id"
+        default=None,
+        description=(
+            "Optional override: Yahoo symbol, CoinGecko id, or six-digit fund code for "
+            "price_source='cn_fund' (mainland China public open-end funds, daily unit NAV)."
+        ),
     )
     quote_currency: Optional[str] = Field(
         default=None,
         description=(
             "3-letter ISO code the instrument is PRICED in (EUR, SGD, USD). REQUIRED with "
             "price_source='manual' — there is no feed to fetch it from and the call is "
-            "REFUSED without it. On a yahoo/coingecko instrument the feed's own answer "
+            "REFUSED without it. On a feed-priced instrument the feed's own answer "
             "always wins and this is ignored."
         ),
     )
@@ -544,17 +548,21 @@ class ResolveInstrumentInput(ToolInput):
         ),
     )
     price_source: Optional[str] = Field(
-        default=None, description="Optional override: yahoo|coingecko|manual"
+        default=None, description="Optional override: yahoo|coingecko|cn_fund|manual"
     )
     price_source_id: Optional[str] = Field(
-        default=None, description="Optional override: yahoo symbol or coingecko id"
+        default=None,
+        description=(
+            "Optional override: Yahoo symbol, CoinGecko id, or six-digit fund code for "
+            "price_source='cn_fund' (mainland China public open-end funds, daily unit NAV)."
+        ),
     )
     quote_currency: Optional[str] = Field(
         default=None,
         description=(
             "3-letter ISO code the instrument is PRICED in (EUR, SGD, USD). REQUIRED with "
             "price_source='manual' — there is no feed to fetch it from and the call is "
-            "REFUSED without it. On a yahoo/coingecko instrument the feed's own answer "
+            "REFUSED without it. On a feed-priced instrument the feed's own answer "
             "always wins and this is ignored."
         ),
     )
@@ -714,14 +722,16 @@ _INSTR_REBIND_CC_DESC = (
     "The currency the instrument is PRICED in (3-letter ISO). Refused once price history "
     "exists — stored points are denominated in the old currency, so relabelling would "
     "re-denominate every historical valuation; re-bind price_source/price_source_id to "
-    "a series in the right currency instead. On a yahoo/coingecko instrument the feed's "
+    "a series in the right currency instead. On a feed-priced instrument the feed's "
     "answer wins."
 )
 _INSTR_REBIND_SOURCE_DESC = (
-    "Price feed: 'yahoo' | 'coingecko' (quoted USD) | 'manual' (manual_price is the "
-    "mark). Changing it or price_source_id re-binds pricing identity: the old price "
-    "series is dropped (when no other instrument reads it) and the new key's is "
-    "fetched; a collision on the new key, or a yahoo id the feed won't price, is REFUSED."
+    "Price feed: 'yahoo' | 'coingecko' (quoted USD) | 'cn_fund' (mainland China public "
+    "open-end fund; quoted CNY from the official unit NAV by six-digit fund code) | "
+    "'manual' (manual_price is the mark). Changing it or price_source_id re-binds "
+    "pricing identity: the old price series is dropped (when no other instrument reads "
+    "it) and the new key's is fetched; a collision on the new key, or an id the feed "
+    "won't price, is REFUSED."
 )
 _INSTR_MANUAL_PRICE_DESC = (
     "Price per unit in quote_currency for a manual instrument — the only thing that values "
@@ -730,8 +740,9 @@ _INSTR_MANUAL_PRICE_DESC = (
     "price_source_id."
 )
 _INSTR_REBIND_ID_DESC = (
-    "The feed entry's id (yahoo symbol like 'KSTL.DE', coingecko id like 'bitcoin'). A "
-    "yahoo re-bind must be CONFIRMED by a live fetch — an id yahoo won't price is refused."
+    "The feed entry's id: Yahoo symbol like 'KSTL.DE', CoinGecko id like 'bitcoin', or "
+    "a six-digit mainland public-fund code like '009690' for cn_fund. A feed re-bind "
+    "must be CONFIRMED by a live fetch — an id the feed won't price is refused."
 )
 
 
@@ -795,7 +806,7 @@ class UpdateInstrumentItem(ToolInput):
     dividend_rate_annual: Optional[float] = Field(default=None, description=_INSTR_DIVIDEND_DESC)
     bond_terms: Optional[BondTermsInput] = Field(default=None, description=_INSTR_BOND_TERMS_DESC)
     quote_currency: Optional[str] = Field(default=None, description=_INSTR_REBIND_CC_DESC)
-    price_source: Optional[Literal["yahoo", "coingecko", "manual"]] = Field(
+    price_source: Optional[Literal["yahoo", "coingecko", "cn_fund", "manual"]] = Field(
         default=None, description=_INSTR_REBIND_SOURCE_DESC
     )
     price_source_id: Optional[str] = Field(default=None, description=_INSTR_REBIND_ID_DESC)
@@ -837,7 +848,7 @@ class UpdateInstrumentInput(ToolInput):
         ),
     )
     quote_currency: Optional[str] = Field(default=None, description=_INSTR_REBIND_CC_DESC)
-    price_source: Optional[Literal["yahoo", "coingecko", "manual"]] = Field(
+    price_source: Optional[Literal["yahoo", "coingecko", "cn_fund", "manual"]] = Field(
         default=None, description=_INSTR_REBIND_SOURCE_DESC
     )
     price_source_id: Optional[str] = Field(default=None, description=_INSTR_REBIND_ID_DESC)

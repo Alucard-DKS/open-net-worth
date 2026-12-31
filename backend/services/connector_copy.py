@@ -387,6 +387,7 @@ SHORT: dict[str, str] = {
     "ibkr": "Read-only: daily import of IBKR positions, trades, cash",
     "yahoo_finance": "Prices for stocks, ETFs and supported major crypto — no key needed.",
     "coingecko": "Crypto prices, search and facts — the fallback behind Yahoo Finance.",
+    "cn_fund": "Daily confirmed NAV for mainland China public open-end funds — no key needed.",
     "mcp": "A third-party tool server you connected.",
 }
 
@@ -531,6 +532,13 @@ LONG: dict[str, str] = {
         "facts. Works with no key on a small shared free quota; add a Demo or Pro API key "
         "(from CoinGecko's own site) for a higher one — Pro plans set their own limits with "
         "CoinGecko directly."
+    ),
+    "cn_fund": (
+        "Daily confirmed unit NAV for mainland China public open-end funds, quoted in CNY. "
+        "Bind a fund explicitly with its six-digit code; only funds that publish a unit NAV "
+        "are supported. This is a daily valuation price, not an intraday quote. It comes from "
+        "the Eastmoney/Fund public history endpoint, needs no key and has no availability "
+        "guarantee. When a refresh fails, the last confirmed NAV is kept and its date shown."
     ),
     # No "mcp" entry: a custom server's page has no paragraph. Its subtitle is the one line
     # about it, and the publisher panel and Tool permissions below already say it is a

@@ -53,6 +53,7 @@
   "intel.assetDetail.keyIssuesGeneratingAria": "Đang tạo các vấn đề chính",
   "intel.assetDetail.liveVia": "Trực tiếp qua {provider}.",
   "intel.assetDetail.liveViaUpdated": "Trực tiếp qua {provider} • Cập nhật {ago}.",
+  "intel.assetDetail.navVia": "NAV từ {provider} • {date}.",
   "intel.assetDetail.loadError": "Không thể tải dữ liệu tài sản. Có thể không tìm thấy mã này hoặc máy chủ không khả dụng.",
   "intel.assetDetail.luciusTake": "Nhận định của Lucius về vị thế của bạn",
   "intel.assetDetail.nextEarnings": "Báo cáo KQKD tiếp theo: {when}",

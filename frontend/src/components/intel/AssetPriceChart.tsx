@@ -849,11 +849,13 @@ export function AssetPriceChart({
             : marketState === 'live' && series
               ? tr(series.as_of ? 'intel.chart.srFreshFrom' : 'intel.chart.srFresh', {
                   provider:
-                    series.provider === 'coingecko'
-                      ? tr('intel.chart.fallback')
-                      : series.provider === 'yahoo'
-                        ? 'Yahoo'
-                        : '',
+                    series.provider === 'eastmoney_fund'
+                      ? 'Eastmoney'
+                      : series.provider === 'coingecko'
+                        ? tr('intel.chart.fallback')
+                        : series.provider === 'yahoo'
+                          ? 'Yahoo'
+                          : '',
                   ago: series.as_of ? relativeUpdatedAt(series.as_of, tr) : '',
                 })
               : emptyReason === 'delayed'

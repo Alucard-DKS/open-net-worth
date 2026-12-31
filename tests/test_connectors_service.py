@@ -35,7 +35,7 @@ def test_empty_state_has_builtin_transports_no_mcp():
     views = svc.list_connectors()
     ids = {v.id for v in views}
     # Email + webhook + telegram + simplefin + plaid + lunch_money + lunch_flow + ynab +
-    # enable_banking + yodlee + alpaca + ibkr + yahoo_finance + coingecko are always-present
+    # enable_banking + yodlee + alpaca + ibkr + yahoo_finance + coingecko + cn_fund are always-present
     # built-in transports, and voice while its flag is on (the default); web search is ONE
     # connector PER provider ("web_search:<id>", 6 of them: DuckDuckGo, Tavily, Perplexity,
     # Serper, Google PSE, Firecrawl); no servers → no mcp connector.
@@ -59,6 +59,7 @@ def test_empty_state_has_builtin_transports_no_mcp():
         "rest",
         "yahoo_finance",
         "coingecko",
+        "cn_fund",
     }
     email = next(v for v in views if v.id == "email")
     assert email.kind == "email"
@@ -96,7 +97,7 @@ def test_empty_state_has_builtin_transports_no_mcp():
         "has_sessions": False,
     }
     # The price sources are always present, always on, and cannot be paused.
-    for cid in ("yahoo_finance", "coingecko"):
+    for cid in ("yahoo_finance", "coingecko", "cn_fund"):
         view = next(v for v in views if v.id == cid)
         assert (view.enabled, view.pausable, view.status) == (True, False, "active")
     # DuckDuckGo is on without a row; a keyed provider is off until it has a key.

@@ -1,19 +1,21 @@
 ---
-title: Price sources — Yahoo Finance & CoinGecko
-description: Where live and historical prices come from, how to add an optional CoinGecko API key, and what is sent out to get a price.
+title: Price sources — Yahoo Finance, CoinGecko & fund NAVs
+description: Where live market prices and Chinese OTC fund NAVs come from, how to add an optional CoinGecko API key, and what is sent out to get a price.
 category: connectors
 order: 10
 audience: [user]
 status: stable
 related: [troubleshooting/prices-arent-updating, features/investments, operations/security-and-privacy]
-keywords: [prices, yahoo finance, coingecko, quotes, market data, crypto, api key, demo key, pro key, rate limit]
+keywords: [prices, yahoo finance, coingecko, quotes, market data, crypto, cn_fund, otc fund, mutual fund, net asset value, 净值, api key, demo key, pro key, rate limit]
 ---
 
-# Price sources — Yahoo Finance & CoinGecko
+# Price sources — Yahoo Finance, CoinGecko & fund NAVs
 
-Every price in the app — stocks, ETFs, indices, exchange rates and crypto — comes from **Yahoo
-Finance** or **CoinGecko**. Both are built in and always on: there is nothing to set up, and they
-can't be paused or removed.
+Every market price in the app — stocks, ETFs, indices, exchange rates and crypto — comes from
+**Yahoo Finance** or **CoinGecko**. Both are built in and always on: there is nothing to set up,
+and they can't be paused or removed. Mainland China public open-end funds held outside an exchange
+can instead use a daily **unit NAV** from the Eastmoney/Fund disclosure (source `cn_fund`); see
+[Chinese public open-end funds](#chinese-public-open-end-funds-otc) below.
 
 - **Yahoo Finance** prices every stock and ETF, and the major cryptocurrencies priced in US
   dollars. No account or key.
@@ -81,10 +83,11 @@ version is corrected automatically the next time the app starts.
 
 ## What leaves your machine
 
-Only the **ticker symbols** (and, for crypto, coin names) being priced — never balances, holdings,
-quantities or anything else about your book. The provider sees *"what is AAPL worth?"*, never
-*"what does this person own?"*. The requests only ever go to Yahoo's and CoinGecko's own
-addresses.
+Only the **ticker symbols**, six-digit fund codes (and, for crypto, coin names) being priced —
+never balances, holdings, quantities or anything else about your book. The provider sees *"what
+is AAPL worth?"* or *"what is fund 009690's NAV?"*, never *"what does this person own?"*. Market
+quotes go only to Yahoo's and CoinGecko's own addresses; fund NAV lookups go only to Eastmoney's
+`api.fund.eastmoney.com` and `fundsuggest.eastmoney.com`.
 
 Your CoinGecko key is stored on this machine only, never sent to Lucius or the AI model, and left
 out of exports and sanitised backups.
@@ -99,6 +102,38 @@ up for the moment. Add a CoinGecko Demo key (above), or wait a minute and refres
 
 **A London share is valued 100× too high** — update the app and restart it; the pence
 conversion and the history repair run on their own.
+
+## Chinese public open-end funds (OTC)
+
+An over-the-counter (场外) fund is not exchange-traded, so it has no intraday ticker. Yahoo
+Finance and CoinGecko cannot price it by its fund code. The built-in `cn_fund` price source reads
+the latest **confirmed unit NAV** (单位净值) for a six-digit code from Eastmoney/Fund (天天基金).
+It needs no API key and appears as an always-on **Eastmoney Fund NAV** card under
+**Connectors → Data sources**; there is nothing to sign in to or configure.
+
+- **What is used:** the newest published `DWJZ` (unit NAV), its valuation date (`FSRQ`) and the
+  previous confirmed NAV. Accumulated NAV is not used to value a holding. The fund is quoted in
+  **CNY**; units × NAV is converted to your base currency normally.
+- **When it updates:** on demand and at a low frequency. Most funds publish once per evening after
+  market close; QDII/FOF and new funds can publish later or the next day. It is not an intraday
+  estimate. Its 1-day view compares the latest two confirmed NAVs; longer charts read the
+  published confirmed-NAV history in daily points and save missing dates locally. There is no
+  intraday fund chart.
+- **When it cannot fetch:** the last recorded NAV stays in use with its own NAV date; a miss is
+  never shown as zero. Switching an existing manual fund to `cn_fund` keeps its previous manual
+  price as a fallback until the first live NAV is saved.
+- **Scope:** funds that publish a unit NAV. Money-market funds, which report income per 10,000
+  units instead, and private or non-public products are not covered.
+- **How to set it:** ask Lucius to resolve or update the instrument with price source `cn_fund`
+  and the six-digit fund code — for example *"set fund 009690 to price source cn_fund"*. The
+  instruments API does the same: `POST /api/instruments/resolve` with
+  `{"query":"009690","asset_class":"equity","asset_subclass":"mutual_fund","price_source":"cn_fund","price_source_id":"009690"}`.
+- **Data note:** this is a free public page interface, not a licensed market-data feed. Coverage,
+  timeliness and availability depend on the provider and it may change; verify against the fund
+  manager's official NAV notice when it matters.
+
+For intraday estimates, guaranteed service levels or commercial redistribution, use a licensed
+fund-data vendor rather than this free source.
 
 **CoinGecko shows Cooling down** — too many requests in a short time. The app backs off and retries
 by itself; a Demo key makes this much rarer.

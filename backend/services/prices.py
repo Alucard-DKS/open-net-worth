@@ -2060,6 +2060,12 @@ def fetch_history_result(
             yahoo_fetch=yahoo_fetch,
             coingecko_fetch=coingecko_fetch,
         )
+    if (price_source or "").lower() == "cn_fund":
+        # The fund provider owns its pagination, confirmed-only parsing, history cache
+        # and stale fallback. Its code is never sent to Yahoo/CoinGecko.
+        from backend.services.cn_fund_nav import fetch_history as fetch_fund_history
+
+        return fetch_fund_history(price_source_id, timeframe)
     # 1D and 5D are intraday tapes — keep them near-real-time on trading days. CoinGecko
     # intraday is coarse (~30-min candles) and rate-limit-sensitive, so it refreshes on a
     # slower clock than Yahoo's per-minute bars (see _HISTORY_TTL_CG_INTRADAY).
@@ -2263,8 +2269,10 @@ def backfill_history(
     try:
         # Single InstrumentStore instance; try both sources with one object.
         store = InstrumentStore()
-        inst = store.find_by_source("yahoo", price_source_id) or store.find_by_source(
-            "coingecko", price_source_id
+        inst = (
+            store.find_by_source("yahoo", price_source_id)
+            or store.find_by_source("coingecko", price_source_id)
+            or store.find_by_source("cn_fund", price_source_id)
         )
     except Exception as exc:
         _log.warning("backfill_history: instrument lookup failed (%s)", type(exc).__name__)
@@ -2274,11 +2282,16 @@ def backfill_history(
     if inst is None:
         return 0
     price_source = (inst.get("price_source") or "").lower()
-    if price_source == "manual" or price_source not in ("yahoo", "coingecko"):
+    if price_source == "manual" or price_source not in ("yahoo", "coingecko", "cn_fund"):
         return 0
 
     try:
-        if price_source == "coingecko":
+        if price_source == "cn_fund":
+            from backend.services.cn_fund_nav import fetch_history as fetch_fund_history
+
+            result = fetch_fund_history(price_source_id, lookback)
+            points = result.get("points") or []
+        elif price_source == "coingecko":
             points = _cg_history(price_source_id, lookback, "usd", ohlcv=False)
         else:
             points = _yf_history(price_source_id, lookback, ohlcv=False)
@@ -3242,6 +3255,7 @@ def _refresh_in_background(
     include_names: bool,
     *,
     record_history: bool = True,
+    fund_codes: list[str] | None = None,
 ) -> None:
     """`record_history` (M4 fix, security-review 2026-08-29) is threaded straight through from
     the `fetch_live` call that triggered this refresh — it used to be hardcoded True here on the
@@ -3258,8 +3272,13 @@ def _refresh_in_background(
 
     def _run():
         try:
+            fund_kwargs = {"fund_codes": fund_codes} if fund_codes else {}
             result = _fetch_live_uncached(
-                tickers, currencies, include_names, record_history=record_history
+                tickers,
+                currencies,
+                include_names,
+                record_history=record_history,
+                **fund_kwargs,
             )
             _price_cache[cache_key] = (time.monotonic(), result)
         except Exception:
@@ -3277,6 +3296,7 @@ def fetch_live(
     *,
     allow_stale: bool = False,
     record_history: bool = True,
+    fund_codes: list[str] | None = None,
 ) -> dict:
     """Live prices + FX for a holding set, with a 60s cache AND single-flight. Concurrent
     callers for the same set share ONE network fetch (see `_fetch_locks`), so a tab-load no
@@ -3300,9 +3320,12 @@ def fetch_live(
     2026-08-29 — see ``_refresh_in_background``'s docstring): a non-recording caller taking the
     stale-then-background-refresh path never leaves a price_history row behind, matching the
     blocking-fetch path below exactly."""
+    fund_codes = sorted({str(code).strip() for code in (fund_codes or []) if str(code).strip()})
     cache_key = (
         ",".join(sorted(tickers)) + "|" + ",".join(sorted(currencies)) + "|" + str(include_names)
     )
+    if fund_codes:
+        cache_key += "|cn_fund:" + ",".join(fund_codes)
     fresh = _fresh_cached(cache_key)
     if fresh is not None:
         return fresh
@@ -3311,8 +3334,14 @@ def fetch_live(
         age = time.monotonic() - stale_at
         if stale and age < _STALE_HARD_LIMIT:
             _log.info("prices: serving %.0fs-old prices; refreshing in background", age)
+            fund_kwargs = {"fund_codes": fund_codes} if fund_codes else {}
             _refresh_in_background(
-                cache_key, tickers, currencies, include_names, record_history=record_history
+                cache_key,
+                tickers,
+                currencies,
+                include_names,
+                record_history=record_history,
+                **fund_kwargs,
             )
             return stale
     with _fetch_lock_for(cache_key):
@@ -3320,8 +3349,13 @@ def fetch_live(
         fresh = _fresh_cached(cache_key)
         if fresh is not None:
             return fresh
+        fund_kwargs = {"fund_codes": fund_codes} if fund_codes else {}
         result = _fetch_live_uncached(
-            tickers, currencies, include_names, record_history=record_history
+            tickers,
+            currencies,
+            include_names,
+            record_history=record_history,
+            **fund_kwargs,
         )
         _price_cache[cache_key] = (time.monotonic(), result)
         return result
@@ -3333,6 +3367,7 @@ def _fetch_live_uncached(
     include_names: bool = False,
     *,
     record_history: bool = True,
+    fund_codes: list[str] | None = None,
 ) -> dict:
     crypto_routes, yf_tickers = _crypto_routing_with_currencies(tickers)
     crypto_pairs = [(request_key, canonical_id) for request_key, canonical_id, _ in crypto_routes]
@@ -3669,6 +3704,18 @@ def _fetch_live_uncached(
     as_of: dict[str, str | None] = {}
     degraded_reasons: dict[str, str] = {}
     provider_as_of: dict[str, str | None] = {}
+    from backend.services.cn_fund_nav import PROVIDER as FUND_PROVIDER
+    from backend.services.cn_fund_nav import fetch_many as fetch_fund_navs
+
+    fund_quotes = fetch_fund_navs(fund_codes) if fund_codes else {}
+    for code, quote in fund_quotes.items():
+        prices[code] = quote["nav"]
+        if quote.get("prev_nav") is not None:
+            prev_prices[code] = quote["prev_nav"]
+        providers[code] = FUND_PROVIDER
+        states[code] = "live"
+        as_of[code] = quote["nav_date"]
+        provider_as_of[code] = quote["nav_date"]
     now_iso = datetime.now(timezone.utc).isoformat()
     failed = []
     for t in yf_tickers:
@@ -3838,6 +3885,10 @@ def _fetch_live_uncached(
         if req_key in prices and states.get(req_key) == "live":
             resolved[req_key] = prices[req_key]
             _live_price_cache[cg_id] = (prices[req_key], now_mono)
+    for code in fund_quotes:
+        if code in prices:
+            resolved[code] = prices[code]
+            _live_price_cache[code] = (prices[code], now_mono)
     if resolved:
         # A fresher live price changes `hydration_context()`'s `last_known`: drop what this
         # request's request memo already built from the older one (core.request_memo).
@@ -3854,18 +3905,24 @@ def _fetch_live_uncached(
             from backend.db.price_history_store import PriceHistoryStore
 
             hist_points: dict[str, float] = {}
+            hist_days: dict[str, str] = dict(trading_days)
             for req_key, cg_id in crypto_pairs:
                 if req_key in prices and states.get(req_key) == "live":
                     hist_points[cg_id] = prices[req_key]
             for t in yf_tickers:
                 if t in prices:
                     hist_points[t] = prices[t]
+            for code, quote in fund_quotes.items():
+                # A NAV point belongs to its valuation date, not the fetch date. After a
+                # weekend the first fetch still records Friday's confirmed NAV correctly.
+                hist_points[code] = prices[code]
+                hist_days[code] = quote["nav_date"]
             if hist_points:
                 # Stamp each ticker under ITS OWN exchange trading day (see the prior_to_map
                 # call above) — otherwise a still-open session's ticks split across two
                 # `date` rows the moment the boundary is crossed mid-session, corrupting the
                 # very "one point per trading day" invariant `prior_to_map` relies on.
-                PriceHistoryStore().record_many(hist_points, source="live", days=trading_days)
+                PriceHistoryStore().record_many(hist_points, source="live", days=hist_days)
         except Exception:
             pass
 
