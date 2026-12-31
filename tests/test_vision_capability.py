@@ -44,11 +44,24 @@ class TestNameInference:
             "gemini-2.5-flash",
             "qwen2.5-vl-7b",
             "pixtral-12b",
+            "deepseek-flash",
+            "deepseek-v4-flash",
+            "deepseek-v4-flash-vision-exp",
+            "deepseek/deepseek-flash",
         ):
             assert infer_vision_from_name(mid) is True, mid
 
     def test_known_text_only_families_are_false(self):
-        for mid in ("glm-4.6", "glm-5.2", "glm-4.5-air", "deepseek-chat", "kimi-k2"):
+        for mid in (
+            "glm-4.6",
+            "glm-5.2",
+            "glm-4.5-air",
+            "deepseek-chat",
+            "deepseek-reasoner",
+            "deepseek-v4-pro",
+            "deepseek/deepseek-v4-pro",
+            "kimi-k2",
+        ):
             assert infer_vision_from_name(mid) is False, mid
 
     def test_glm_vision_line_is_not_swallowed_by_the_glm_text_pattern(self):
@@ -57,6 +70,14 @@ class TestNameInference:
         assert infer_vision_from_name("glm-4v") is True
         assert infer_vision_from_name("glm-4.1v-thinking") is True
         assert infer_vision_from_name("glm-4.6") is False
+
+    def test_deepseek_flash_is_not_swallowed_by_the_deepseek_text_pattern(self):
+        """DeepSeek now has a vision line; its Pro/Chat/Reasoner siblings remain text-only."""
+        assert infer_vision_from_name("deepseek-flash") is True
+        assert infer_vision_from_name("deepseek-v4-flash") is True
+        assert infer_vision_from_name("deepseek-v4-pro") is False
+        assert infer_vision_from_name("deepseek-chat") is False
+        assert infer_vision_from_name("deepseek-reasoner") is False
 
     def test_an_unrecognized_model_is_UNKNOWN_not_false(self):
         """The load-bearing case. A brand-new model must not be declared blind by omission —

@@ -37,6 +37,10 @@ The providers you can add: **Anthropic**, **OpenAI**, **Google Gemini**, **xAI (
 (OpenAI-compatible)** for any other endpoint that speaks the OpenAI API, and the **Claude Code
 CLI**, **Codex CLI** and **Antigravity CLI** programs if they're installed on this computer.
 
+DeepSeek Flash (`deepseek-flash`) can read images sent to Lucius; DeepSeek Pro
+(`deepseek-v4-pro`) is text-only. For other models, Lucius uses the provider's declared
+capabilities when available or recognises the model family from its name.
+
 Each provider row shows whether it works: **Ready**, **Key rejected** or **Can't connect** (for
 a CLI: **Installed** or **Not installed**). Click **Edit** on a row to change it, **Test
 connection**, or **Remove** it. The switch on a row turns a provider off without deleting it.
@@ -142,11 +146,19 @@ last few exchanges are always kept word for word.
   is where to look when Intel takes or briefings stop updating. It counts from when the server
   last started; a restart clears it.
 
-Prices are calculated from each provider's published rates. With the Claude Code CLI on a
-Claude plan, the figure is what that usage would cost at list price — your plan covers it, and
-its usage limits apply instead of a bill. Each reply counts only its own usage. Before
-2026-11-18 a long Claude Code CLI conversation could show a figure several times too high,
-because each reply also re-counted the earlier ones. Those older records are not corrected.
+Prices are estimates calculated from each provider's published rates, not your provider's
+invoice: credits, taxes, exchange-rate rounding and temporary promotions are not included. For
+DeepSeek's direct API (`https://api.deepseek.com`), the estimate uses DeepSeek's prompt-cache
+rates: a cache hit is billed at **2% of the input rate** for `deepseek-flash` (and the legacy
+`deepseek-v4-flash` name) and about **3.3%** for `deepseek-v4-pro`. It also applies DeepSeek's
+off-peak half price: weekdays **09:00–12:00** and **14:00–18:00 Beijing time** are peak; all
+other times and weekends are off-peak. DeepSeek's statutory-holiday exceptions are not modelled,
+and a different endpoint (a proxy or aggregator) is not given DeepSeek's time-of-day discount.
+With the Claude Code CLI on a Claude plan, the figure is what that usage would cost at list
+price — your plan covers it, and its usage limits apply instead of a bill. Each reply counts only
+its own usage. Before 2026-11-18 a long Claude Code CLI conversation could show a figure several
+times too high, because each reply also re-counted the earlier ones. Those older records are not
+corrected, and existing cost records keep the estimate stored at the time.
 
 **Claude Code CLI keeps its cache when Lucius loads a tool.** Lucius starts a chat with its
 most-used tools and loads others when it needs them. With the Claude Code CLI, the new tool is

@@ -31,6 +31,8 @@ Cache-write billing:
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -248,6 +250,14 @@ _OAI_CACHE_READ_DISCOUNTS: list[tuple[str, float]] = [
     # ── Google Gemini — 75% off implicit cache hits (Google's own launch post;
     # the current docs page states only "cost savings" without the figure).
     ("gemini-", 0.25),
+    # ── DeepSeek direct API (api-docs.deepseek.com/zh-cn/quick_start/pricing,
+    # checked 2026-12-31). Cache-hit prompts are 2% of the input price on the
+    # current Flash line (deepseek-flash and the legacy deepseek-v4-flash id)
+    # and 3.33% on deepseek-v4-pro; the ratios are the same at peak and off-peak.
+    # The generic 50% fallback overstated cached DeepSeek tokens by 25x (Flash).
+    ("deepseek-v4-flash", 0.02),
+    ("deepseek-v4-pro", 1 / 30),
+    ("deepseek-flash", 0.02),
     # ── OpenAI ───────────────────────────────────────────────────────────────
     # NOTE: these families are DELISTED from OpenAI's current pricing page, so
     # the ratios below are their last published list prices and are no longer
@@ -297,6 +307,47 @@ def cache_read_discount(model: str) -> float:
     return _OAI_CACHE_READ_DEFAULT
 
 
+# DeepSeek's direct API prices vary by Beijing time. Peak is Monday-Friday
+# 09:00-12:00 and 14:00-18:00; every other time, plus weekends, is half price.
+# Statutory holidays are also off-peak on DeepSeek's calendar, but their dates
+# move every year and are deliberately not hard-coded here.
+_DEEPSEEK_BEIJING_TZ = timezone(timedelta(hours=8))
+_DEEPSEEK_PEAK_WINDOWS = ((9 * 60, 12 * 60), (14 * 60, 18 * 60))
+_DEEPSEEK_OFFPEAK_MODEL_PREFIXES = (
+    "deepseek-flash",
+    "deepseek-v4-flash",
+    "deepseek-v4-pro",
+)
+_DEEPSEEK_OFFPEAK_MULTIPLIER = 0.50
+
+
+def _is_deepseek_offpeak(model: str, base_url: str = "", at: datetime | None = None) -> bool:
+    """Whether a direct DeepSeek API call falls in DeepSeek's off-peak window.
+
+    Only ``api.deepseek.com`` gets this time-of-day treatment, and only the models
+    whose published rate card has peak/off-peak rows. A proxy or aggregator has its
+    own prices (and OpenRouter reports the billed cost directly). Weekends are
+    off-peak all day; statutory-holiday exceptions are not modelled.
+    """
+    try:
+        host = (urlsplit(base_url or "").hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if host != "api.deepseek.com":
+        return False
+    if not _normalize_model_id(model).startswith(_DEEPSEEK_OFFPEAK_MODEL_PREFIXES):
+        return False
+    local = at if at is not None else datetime.now(_DEEPSEEK_BEIJING_TZ)
+    if local.tzinfo is None:
+        local = local.replace(tzinfo=_DEEPSEEK_BEIJING_TZ)
+    else:
+        local = local.astimezone(_DEEPSEEK_BEIJING_TZ)
+    if local.weekday() >= 5:
+        return True
+    minute = local.hour * 60 + local.minute
+    return not any(start <= minute < end for start, end in _DEEPSEEK_PEAK_WINDOWS)
+
+
 def _is_local_base_url(base_url: str) -> bool:
     """Return True if base_url points at a local process (Ollama/LM Studio/vLLM)."""
     url = base_url.lower().strip()
@@ -324,6 +375,7 @@ def cost_usd_openai(
     output_tokens: int,
     cached_tokens: int = 0,
     base_url: str = "",
+    at: datetime | None = None,
 ) -> float:
     """Compute cost for an OpenAI-compatible call.
 
@@ -337,6 +389,9 @@ def cost_usd_openai(
     when the endpoint returns it; those tokens are charged at that model's own
     cache-read multiple (``cache_read_discount`` — 0.10x-0.50x depending on the
     provider, NOT a single global figure).
+
+    For the direct DeepSeek API the published peak/off-peak schedule is applied
+    (Beijing time); ``at`` overrides the clock for a deterministic estimate.
     """
     if _is_local_base_url(base_url):
         return 0.0
@@ -360,11 +415,14 @@ def cost_usd_openai(
     # ``cached_tokens`` is the subset that was served from cache (cheaper).
     # Uncached portion = input_tokens - cached_tokens.
     uncached_input = max(0, input_tokens - cached_tokens)
-    return (
+    cost = (
         uncached_input * in_rate
         + cached_tokens * in_rate * cache_read_discount(model)
         + output_tokens * out_rate
     ) / 1_000_000
+    if _is_deepseek_offpeak(model, base_url, at=at):
+        cost *= _DEEPSEEK_OFFPEAK_MULTIPLIER
+    return cost
 
 
 # ---------------------------------------------------------------------------

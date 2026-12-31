@@ -31,6 +31,9 @@ _VISION_NAME_PATTERNS: tuple[str, ...] = (
     r"\bqwen[\w.]*-?vl\b",
     r"\b(?:vision|llava|pixtral|internvl|mllama|minicpm-v|moondream)\b",
     r"\bglm-[\d.]*v\b",  # glm-4v / glm-4.1v — the VISION line, not glm-4.6
+    # DeepSeek's current Flash line reads images; v4-pro / chat / reasoner do not.
+    # deepseek-v4-flash is the legacy id for the same current Flash model.
+    r"\bdeepseek-(?:v[\d.]+-)?flash\b",
     r"(?:^|[-_/])vl(?:[-_/]|$)",
 )
 
