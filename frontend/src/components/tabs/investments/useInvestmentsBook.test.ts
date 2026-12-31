@@ -6,6 +6,7 @@ import {
   mergeByInstrument,
   shouldMergeAcrossAccounts,
   useInvestmentsBook,
+  bookIdentityRows,
   type BookRow,
 } from './useInvestmentsBook'
 import type { InvestedBook, PortfolioAnalytics } from '../../../types/aggregates'
@@ -158,6 +159,62 @@ describe('useInvestmentsBook — MATH-37/38 server drift is never re-derived', (
     const { result } = renderHook(() => useInvestmentsBook([]))
 
     expect(result.current.thresholdPp).toBe(5)
+  })
+})
+
+describe('tickerless manual holdings keep their detail identity', () => {
+  const rawManual = {
+    instrument_id: 'instrument-manual',
+    position_id: 'position-manual',
+    ticker: '',
+    symbol: 'Manual fund',
+    asset_class: 'equity',
+  } as never
+  const cash = { ticker: '', symbol: '', asset_class: 'cash' } as never
+
+  it('selects manual positions by instrument identity, not by market ticker', () => {
+    expect(bookIdentityRows([rawManual, cash])).toEqual([rawManual])
+  })
+
+  it('attaches the full raw position to a tickerless book row for navigation', () => {
+    const serverRow = {
+      row_key: 'row-manual',
+      position_id: 'position-manual',
+      instrument_id: 'instrument-manual',
+      symbol: 'Manual fund',
+      name: 'Manual fund',
+      value: 100,
+      weight: 100,
+      pl: null,
+      pl_pct: null,
+      day_pct: 0,
+      day_pl: 0,
+      cls: 'equity',
+      sub: 'mutual_fund',
+      sector: '',
+      account: 'Broker',
+      account_id: 'account-1',
+      currency: 'CNY',
+      cost_currency: 'CNY',
+      cost_base: null,
+      qty: 1,
+      price: 100,
+      cost: 100,
+      vesting_state: 'vested',
+      coupon: null,
+      maturity: null,
+      ytm: null,
+      merged_count: 1,
+    }
+    usePortfolioAnalytics.mockReturnValue({
+      data: { book: invBook({ rows: [serverRow] }) } as PortfolioAnalytics,
+      initialLoading: false,
+    })
+
+    const { result } = renderHook(() => useInvestmentsBook(bookIdentityRows([rawManual])))
+
+    expect(result.current.all[0]?._raw.instrument_id).toBe('instrument-manual')
+    expect(result.current.all[0]?._raw.ticker).toBe('')
   })
 })
 

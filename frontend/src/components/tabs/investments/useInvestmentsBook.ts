@@ -132,6 +132,15 @@ function untrackedOf(server: { untracked_excluded?: UntrackedExcluded } | null) 
 
 // ── Server → BookRow ───────────────────────────────────────────────────────
 
+/**
+ * Rows that carry a holding's instrument identity into the book's cards and tables.
+ * Manual holdings can be tickerless, so `instrument_id` - not a market ticker - decides
+ * whether their detail can be opened. Account rows have no instrument and stay out.
+ */
+export function bookIdentityRows(rows: ComputedRow[]): ComputedRow[] {
+  return rows.filter((r) => Boolean(r.instrument_id))
+}
+
 /** Rename one server book row onto `BookRow`. `_raw` is looked up from the shared portfolio
  *  rows so modals/asset-detail still get the full holding; a merged row has no single
  *  position, so it carries its first contributor purely for instrument-level fields. */

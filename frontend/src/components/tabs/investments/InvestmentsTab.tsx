@@ -53,6 +53,7 @@ import {
   mergeByInstrument,
   shouldMergeAcrossAccounts,
   sortRows,
+  bookIdentityRows,
   type GroupByKey,
   type BookRow,
 } from './useInvestmentsBook'
@@ -291,7 +292,9 @@ export function InvestmentsTab({
   // Core data. `invRows` supplies row IDENTITY (for modals and asset-detail); every book-level
   // figure below is the server's — see useInvestmentsBook and
   // ADR 2026-07-31-overview-aggregates-are-server-computed.
-  const invRows = positionRows
+  // The server's book includes tickerless manual holdings, so their identity rows must
+  // come from the unfiltered portfolio rows too (positionRows excludes empty tickers).
+  const invRows = useMemo(() => bookIdentityRows(allRows), [allRows])
 
   const { values: sparkValues } = useMastheadSparkline(30)
 
