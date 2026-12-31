@@ -806,21 +806,25 @@ async def handle_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         f"• Approvals: {_approvals_label(chat_id, session_id)}",
     ]
     try:
+        from backend.core.ai_cost_display import format_cny
         from backend.services.cost import cost_summary
 
         today = cost_summary(days=1)["total"]
-        lines.append(f"• Today: ${today.get('cost_usd', 0):.3f} ({today.get('turns', 0)} turns)")
+        lines.append(
+            f"• Today: {format_cny(today.get('cost_usd', 0), 3)} ({today.get('turns', 0)} turns)"
+        )
     except Exception as exc:  # noqa: BLE001
         log.debug("status cost lookup failed: %s", type(exc).__name__)
     await update.message.reply_text("\n".join(lines))
 
 
 async def handle_cost(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
-    """Today's and 30-day AI spend (tokens + USD)."""
+    """Today's and 30-day AI spend (tokens + yuan estimate)."""
     chat_id = update.effective_chat.id
     if not _policy_allows_turn(chat_id):
         await _not_approved(update, ctx.bot, discovery=False)
         return
+    from backend.core.ai_cost_display import format_cny
     from backend.services.cost import cost_summary
 
     try:
@@ -832,9 +836,10 @@ async def handle_cost(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         return
     await update.message.reply_text(
         "AI cost\n"
-        f"• Today: ${today.get('cost_usd', 0):.3f} • {today.get('turns', 0)} turns • "
+        f"• Today: {format_cny(today.get('cost_usd', 0), 3)} • {today.get('turns', 0)} turns • "
         f"{today.get('output_tokens', 0):,} out tokens\n"
-        f"• Last 30d: ${month.get('cost_usd', 0):.2f} • {month.get('turns', 0)} turns"
+        f"• Last 30d: {format_cny(month.get('cost_usd', 0), 2)} • "
+        f"{month.get('turns', 0)} turns"
     )
 
 

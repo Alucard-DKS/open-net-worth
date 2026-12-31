@@ -26,6 +26,7 @@ import {
   Stack,
 } from '../../ui'
 import { fDate, fDateTime } from '../../../utils/format'
+import { cnyFromUsd, formatCny } from '../../../utils/costFormat'
 import { Download, FileText, ChevronDown, ChevronRight, Trash2 } from '../../../ui/icons'
 import { fCur } from './data'
 import { formatElapsed, progressPhaseLabel } from './importHelpers'
@@ -92,7 +93,9 @@ function uploadedFact(s: StatementRow, withTime = false): string | null {
 function aiCostFact(s: StatementRow): string | null {
   if (typeof s.llm_cost_usd !== 'number') return null
   return s.llm_cost_usd > 0
-    ? t('accounts.statements.aiCost', { cost: Math.max(s.llm_cost_usd, 0.01).toFixed(2) })
+    ? t('accounts.statements.aiCost', {
+        cost: formatCny(s.llm_cost_usd, cnyFromUsd(s.llm_cost_usd) < 0.01 ? 4 : 2),
+      })
     : t('accounts.statements.noAiCost')
 }
 function Facts({ facts }: { facts: (string | null)[] }) {

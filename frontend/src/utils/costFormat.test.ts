@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { fUsd, fTokens, labelSource, sortByCost, totalTokens, sumSessionCost } from './costFormat'
+import {
+  CNY_PER_USD,
+  cnyFromUsd,
+  fCny,
+  fCnyApprox,
+  formatCny,
+  fTokens,
+  labelSource,
+  sortByCost,
+  totalTokens,
+  sumSessionCost,
+} from './costFormat'
 import type { CostTotals } from './costFormat'
 
 const makeTotals = (cost_usd: number, extra: Partial<CostTotals> = {}): CostTotals => ({
@@ -12,25 +23,54 @@ const makeTotals = (cost_usd: number, extra: Partial<CostTotals> = {}): CostTota
   ...extra,
 })
 
-describe('fUsd', () => {
-  it('formats zero', () => {
-    expect(fUsd(0)).toBe('$0.0000')
+describe('yuan cost display', () => {
+  it('uses the fixed DeepSeek-implied display rate, not a floating market rate', () => {
+    expect(CNY_PER_USD).toBeCloseTo(6.6666667, 6)
+    expect(cnyFromUsd(1)).toBeCloseTo(20 / 3, 12)
+    expect(cnyFromUsd(Infinity)).toBe(0)
+    expect(cnyFromUsd(NaN)).toBe(0)
   })
 
-  it('formats sub-cent amounts with 4 decimal places', () => {
-    expect(fUsd(0.0023)).toBe('$0.0023')
+  it('turns the DeepSeek Flash estimates into the published yuan prices', () => {
+    // Peak $0.078918108 and off-peak $0.039459054 for the recorded Flash usage.
+    expect(fCny(0.078918108)).toBe('¥0.5261')
+    expect(fCny(0.039459054)).toBe('¥0.2631')
+    // The old estimate is converted, not rewritten: $0.1748751 is ¥1.17 at this rate.
+    expect(formatCny(0.1748751, 2)).toBe('¥1.17')
+  })
+
+  it('keeps four decimals for tiny and large running totals', () => {
+    expect(fCny(0.000234)).toBe('¥0.0016')
+    expect(fCny(12.5)).toBe('¥83.3333')
+    expect(fCny(1000)).toBe('¥6,666.6667')
+  })
+
+  it('formats with the requested precision and a leading sign for negatives', () => {
+    expect(formatCny(0.1, 2)).toBe('¥0.67')
+    expect(formatCny(0.012, 4)).toBe('¥0.0800')
+    expect(formatCny(0.002, 4)).toBe('¥0.0133')
+    expect(formatCny(-0.1, 2)).toBe('-¥0.67')
+  })
+
+  it('formats the approximate per-turn chip in yuan', () => {
+    expect(fCnyApprox(0.262)).toBe('~¥1.747')
+    expect(fCnyApprox(0.00001)).toBe('<¥0.001')
+  })
+
+  it('formats zero', () => {
+    expect(fCny(0)).toBe('¥0.0000')
+  })
+
+  it('formats sub-cent dollar amounts with 4 decimal places after conversion', () => {
+    expect(fCny(0.0023)).toBe('¥0.0153')
   })
 
   it('formats dollar-range amounts', () => {
-    expect(fUsd(1.2345)).toBe('$1.2345')
+    expect(fCny(1.2345)).toBe('¥8.2300')
   })
 
   it('handles Infinity gracefully', () => {
-    expect(fUsd(Infinity)).toBe('$0.0000')
-  })
-
-  it('formats larger cost with 4dp', () => {
-    expect(fUsd(12.5)).toBe('$12.5000')
+    expect(fCny(Infinity)).toBe('¥0.0000')
   })
 })
 

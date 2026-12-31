@@ -3,14 +3,38 @@
  * No imports from React or the rest of the app — safe to test in node.
  */
 
-/** Format a USD cost value with 4 decimal places.
- *  Sub-cent AI charges need more precision than the standard 2dp.
- *  e.g. fUsd(0.000234) → "$0.0002", fUsd(1.2345) → "$1.2345"
+/** Yuan per US dollar for the AI-cost DISPLAY only — not a market FX rate.
+ *
+ * DeepSeek's peak yuan card (¥2 input / ¥8 output per million tokens) is exactly 20/3
+ * times its dollar rows ($0.30 / $1.20). Using the same ratio in the reverse direction
+ * makes a direct DeepSeek estimate in yuan match the published yuan prices; other
+ * providers publish in dollars, so their yuan figure is an approximate equivalent.
+ * Stored estimates stay in USD — the API and the cost log keep their original contract.
  */
-export function fUsd(n: number): string {
-  if (!isFinite(n)) return '$0.0000'
-  if (n === 0) return '$0.0000'
-  return '$' + n.toFixed(4)
+export const CNY_PER_USD = 20 / 3
+
+/** Convert a stored USD estimate to its yuan display amount. */
+export function cnyFromUsd(usd: number): number {
+  return Number.isFinite(usd) ? usd * CNY_PER_USD : 0
+}
+
+/** Format a stored USD estimate in yuan, with grouping and a fixed number of decimals. */
+export function formatCny(usd: number, digits = 2): string {
+  const cny = cnyFromUsd(usd)
+  const [whole, fraction] = Math.abs(cny).toFixed(digits).split('.')
+  const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return (cny < 0 ? '-¥' : '¥') + grouped + (fraction ? '.' + fraction : '')
+}
+
+/** Four-decimal yuan for running session totals: even a tiny turn stays visible. */
+export function fCny(usd: number): string {
+  return formatCny(usd, 4)
+}
+
+/** Per-turn chip: three decimals above a tenth of a fen, otherwise a lower bound. */
+export function fCnyApprox(usd: number): string {
+  const cny = cnyFromUsd(usd)
+  return cny < 0.001 ? '<¥0.001' : `~¥${cny.toFixed(3)}`
 }
 
 /** Compact token count: 1,234 → "1.2K", 1,234,567 → "1.2M", below 1000 → exact. */

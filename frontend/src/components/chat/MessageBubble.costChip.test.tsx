@@ -31,7 +31,7 @@ describe('CostChip visibility', () => {
   it('renders the tokens, price and model when the preference is on', async () => {
     vi.spyOn(prefs, 'useChatCostVisible').mockReturnValue({ visible: true, loaded: true })
     render(<CostChip usage={USAGE} />)
-    await waitFor(() => expect(screen.getByText(/\$0\.262/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/¥1\.747/)).toBeTruthy())
     expect(screen.getByText(/1,200 in/)).toBeTruthy()
     expect(screen.getByText(/sonnet-4-6/)).toBeTruthy()
   })
@@ -44,11 +44,11 @@ describe('CostChip visibility', () => {
 })
 
 describe('CostChip unpriced model', () => {
-  it('says the price is unknown instead of showing <$0.001', async () => {
+  it('says the price is unknown instead of showing <¥0.001', async () => {
     vi.spyOn(prefs, 'useChatCostVisible').mockReturnValue({ visible: true, loaded: true })
     render(<CostChip usage={{ ...USAGE, cost_usd: 0, price_known: false, model: 'gpt-x' }} />)
     await waitFor(() => expect(screen.getByText(/price unknown/)).toBeTruthy())
-    expect(screen.queryByText(/<\$0\.001/)).toBeNull()
+    expect(screen.queryByText(/¥0\.001/)).toBeNull()
   })
 })
 

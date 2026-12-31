@@ -31,7 +31,7 @@ import {
   useChatScrollPin,
   type HeldPlace,
 } from '../../utils/chatScroll'
-import { fUsd, sumSessionCost } from '../../utils/costFormat'
+import { fCny, sumSessionCost } from '../../utils/costFormat'
 import { fDateTime } from '../../utils/format'
 import { ConversationBrowser } from './ConversationBrowser'
 import { ConversationMenu, shortWhen, type ConversationKind } from './ConversationMenu'
@@ -1161,9 +1161,9 @@ export function ChatPanel({
                 {density.showCost && !isMobile && sessionCost > 0 && (
                   <span
                     className="chat-session-cost"
-                    title={tr('chat.panel.sessionCost', { cost: fUsd(sessionCost) })}
+                    title={tr('chat.panel.sessionCost', { cost: fCny(sessionCost) })}
                   >
-                    {fUsd(sessionCost)}
+                    {fCny(sessionCost)}
                   </span>
                 )}
                 {/* ONE control: the tier rides in the trigger, and the panel opens on a root

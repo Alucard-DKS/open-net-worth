@@ -50,6 +50,7 @@ import { byId } from '../../lucius/objectFields'
 import { resolveChipMeta } from '../../lucius/chipMeta'
 import { isSafeCssColor } from '../../utils/mentionable'
 import { fTime } from '../../utils/format'
+import { fCnyApprox } from '../../utils/costFormat'
 import { repairStrayFences } from '../../utils/strayFences'
 import { t, useT } from '../../i18n'
 
@@ -642,11 +643,7 @@ export function CostChip({ usage }: { usage: TurnUsage }) {
   const cRead = usage.cache_read_tokens ?? 0
   const out = usage.output_tokens ?? 0
   const cost =
-    usage.price_known === false
-      ? t('chat.cost.priceUnknown')
-      : usage.cost_usd < 0.001
-        ? '<$0.001'
-        : `~$${usage.cost_usd.toFixed(3)}`
+    usage.price_known === false ? t('chat.cost.priceUnknown') : fCnyApprox(usage.cost_usd)
 
   const parts: string[] = []
   if (inp) parts.push(t('chat.cost.in', { n: inp.toLocaleString() }))

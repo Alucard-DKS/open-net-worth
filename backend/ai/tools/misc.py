@@ -382,21 +382,26 @@ class GetCostSummaryInput(ToolInput):
         "day-by-day trend, breakdown by source (raw source field), and breakdown by surface "
         "bucket (chat / memory / intel / agents / briefing / ledger / suggestions / vision "
         "/ compaction / other, derived from the source). "
-        "Also includes projected_monthly_usd (trailing-7d burn rate × 30.4) and "
-        "target_monthly_usd ($10.00). "
+        "Also includes projected_monthly_cny (trailing-7d burn rate × 30.4) and "
+        "target_monthly_cny (¥66.67). "
         "Use when the user asks 'how much am I spending on AI?', 'what does "
         "Lucius cost?', or 'show me my API usage'. "
         "The `days` parameter controls the trailing window (default 30; pass 0 for all time). "
-        "Amounts are in USD. All figures come from the persistent on-disk cost log — they "
-        "are accurate even across restarts."
+        "Amounts are in yuan (CNY): the cost log stores USD estimates and this view "
+        "converts them at a fixed 20/3 (about 6.667) yuan per USD for display; it is not "
+        "a live exchange rate. Quote the *_cny fields in yuan. All figures come from the "
+        "persistent on-disk cost log — they are accurate even across restarts."
     ),
     input_schema=schema_of(GetCostSummaryInput, tool_name="get_cost_summary"),
 )
 async def get_cost_summary(input_data: dict):
+    from backend.core.ai_cost_display import CNY_PER_USD, cost_summary_in_cny
     from backend.services import cost as cost_service
 
     days = int(input_data.get("days") or 30)
-    result = cost_service.cost_summary(days=days)
+    result = cost_summary_in_cny(cost_service.cost_summary(days=days))
+    result["currency"] = "CNY"
+    result["usd_to_cny_display_rate"] = CNY_PER_USD
     return json.dumps(result), None
 
 

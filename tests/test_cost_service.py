@@ -1888,9 +1888,12 @@ class TestGetCostSummaryToolShape:
         raw, _ = asyncio.run(get_cost_summary({"days": 30}))
         body = json.loads(raw)
         assert "by_surface" in body
-        assert "projected_monthly_usd" in body
-        assert "target_monthly_usd" in body
-        assert body["target_monthly_usd"] == pytest.approx(10.0)
+        assert "projected_monthly_cny" in body
+        assert "target_monthly_cny" in body
+        assert body["currency"] == "CNY"
+        assert body["usd_to_cny_display_rate"] == pytest.approx(20 / 3)
+        assert body["target_monthly_cny"] == pytest.approx(10.0 * 20 / 3, abs=1e-6)
+        assert "target_monthly_usd" not in body
 
     def test_tool_by_surface_bucket_correct(self, cost_log):
         """Tool result by_surface uses source-derived buckets."""

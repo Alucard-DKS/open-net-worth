@@ -1,4 +1,5 @@
 import type { Automation, AutomationRun } from '../../../api/automations'
+import { formatCny } from '../../../utils/costFormat'
 import { fDate } from '../../../utils/format'
 import { useT } from '../../../i18n'
 import { Trans } from '../../../i18n/Trans'
@@ -113,12 +114,7 @@ export function AutomationCostPanel({
 export function money(value: number | null | undefined) {
   if (value == null) return '—'
   const digits = value > 0 && value < 0.1 ? 3 : 2
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value)
+  return formatCny(value, digits)
 }
 
 export function tokenCount(value: number | null | undefined) {

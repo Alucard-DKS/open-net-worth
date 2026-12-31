@@ -146,6 +146,13 @@ last few exchanges are always kept word for word.
   is where to look when Intel takes or briefings stop updating. It counts from when the server
   last started; a restart clears it.
 
+AI cost figures you see — on screens, in Telegram cost summaries, and in answers from Lucius's
+cost-summary tool — are shown in yuan (**¥**), regardless of your base currency. The cost log
+stores each estimate in US dollars; those views convert it at a fixed **20/3 yuan per US dollar**
+(about 6.667). That is the ratio between DeepSeek's published yuan and US-dollar prices, not a
+live exchange rate. A DeepSeek direct-API estimate in yuan therefore matches its yuan rate card;
+for providers that bill in US dollars, the yuan figure is an approximate equivalent.
+
 Prices are estimates calculated from each provider's published rates, not your provider's
 invoice: credits, taxes, exchange-rate rounding and temporary promotions are not included. For
 DeepSeek's direct API (`https://api.deepseek.com`), the estimate uses DeepSeek's prompt-cache
@@ -158,7 +165,8 @@ With the Claude Code CLI on a Claude plan, the figure is what that usage would c
 price — your plan covers it, and its usage limits apply instead of a bill. Each reply counts only
 its own usage. Before 2026-11-18 a long Claude Code CLI conversation could show a figure several
 times too high, because each reply also re-counted the earlier ones. Those older records are not
-corrected, and existing cost records keep the estimate stored at the time.
+corrected, and existing cost records keep the estimate stored at the time in US dollars, shown
+in yuan at the same fixed conversion.
 
 **Claude Code CLI keeps its cache when Lucius loads a tool.** Lucius starts a chat with its
 most-used tools and loads others when it needs them. With the Claude Code CLI, the new tool is

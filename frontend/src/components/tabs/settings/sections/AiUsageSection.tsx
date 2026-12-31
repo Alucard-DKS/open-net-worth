@@ -5,6 +5,7 @@ import { authFetch } from '../../../../api/client'
 import { useCachedFetchState } from '../../../../state/queryCache'
 import { ChevronDown, Check } from '../../../../ui/icons'
 import { fDate } from '../../../../utils/format'
+import { formatCny } from '../../../../utils/costFormat'
 import { useT } from '../../../../i18n'
 import { Panel } from '../ds'
 import type { SectionProps } from '../ds'
@@ -61,9 +62,9 @@ async function getJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-const usd = (value: number) => {
+const costCny = (value: number) => {
   const abs = Math.abs(value)
-  return 'US$' + value.toFixed(abs > 0 && abs < 0.01 ? 4 : 2)
+  return formatCny(value, abs > 0 && abs < 0.01 ? 4 : 2)
 }
 
 const tok = (value: number) =>
@@ -73,7 +74,7 @@ const tok = (value: number) =>
       ? Math.round(value / 1e3) + 'k'
       : String(value)
 
-const trendUsd = (value: number) => `US$${value.toFixed(Math.abs(value) < 0.1 ? 4 : 2)}`
+const trendCny = (value: number) => formatCny(value, Math.abs(value) < 0.1 ? 4 : 2)
 
 function localDateKey(daysAgo = 0) {
   const date = new Date()
@@ -162,8 +163,8 @@ function CostTrendChart({ summary, window }: { summary: CostSummary; window: Cos
       <div className="rd-cost-trend-head">
         <span className="rd-cost-trend-title">{t('settings.aiUsage.trend')}</span>
         <span className="rd-cost-trend-values">
-          <span>{t('settings.aiUsage.avgPerTurn', { amount: trendUsd(average) })}</span>
-          <span>{t('settings.aiUsage.peak', { amount: trendUsd(peak) })}</span>
+          <span>{t('settings.aiUsage.avgPerTurn', { amount: trendCny(average) })}</span>
+          <span>{t('settings.aiUsage.peak', { amount: trendCny(peak) })}</span>
         </span>
       </div>
       <div
@@ -171,7 +172,7 @@ function CostTrendChart({ summary, window }: { summary: CostSummary; window: Cos
         style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}
       >
         {points.map((point, index) => {
-          const detail = `${point.label} · ${trendUsd(point.cost)} · ${t('settings.aiUsage.turns', { count: point.turns })}`
+          const detail = `${point.label} · ${trendCny(point.cost)} · ${t('settings.aiUsage.turns', { count: point.turns })}`
           const tooltipId = `cost-trend-tip-${point.key.replace(/[^a-z0-9]/gi, '-')}`
           const edge = index < 2 ? ' start' : index >= points.length - 2 ? ' end' : ''
           return (
@@ -307,7 +308,7 @@ export function AiUsageSection(props: SectionProps) {
         <div className="rd-stats rd-cost-stats">
           <div className="rd-stat">
             <span className="rd-stat-lbl">{t('settings.aiUsage.totalSpend')}</span>
-            <span className="rd-stat-val">{usd(totalCost)}</span>
+            <span className="rd-stat-val">{costCny(totalCost)}</span>
           </div>
           <div className="rd-stat">
             <span className="rd-stat-lbl">{t('settings.aiUsage.turnsLabel')}</span>
@@ -353,7 +354,7 @@ export function AiUsageSection(props: SectionProps) {
                     ></span>
                   </span>
                   <span className="rd-bar-v">
-                    {usd(value)}
+                    {costCny(value)}
                     <em>{t('settings.aiUsage.turns', { count: turns })}</em>
                   </span>
                 </div>
@@ -379,12 +380,12 @@ export function AiUsageSection(props: SectionProps) {
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {t('settings.aiUsage.perMonth', { amount: usd(projected) })}
+            {t('settings.aiUsage.perMonth', { amount: costCny(projected) })}
           </b>
         </div>
       </Panel>
 
-      <SearchFetchCostPanel rows={searchFetch} formatCost={trendUsd} periodLabel={windowLabel} />
+      <SearchFetchCostPanel rows={searchFetch} formatCost={trendCny} periodLabel={windowLabel} />
 
       <ModelTelemetryPanel />
 

@@ -204,6 +204,6 @@ describe('ModelEffortCluster', () => {
         {...sharedEffort}
       />,
     )
-    expect(document.querySelector('.chat-session-cost')).not.toBeNull()
+    expect(document.querySelector('.chat-session-cost')?.textContent).toBe('¥0.8000')
   })
 })

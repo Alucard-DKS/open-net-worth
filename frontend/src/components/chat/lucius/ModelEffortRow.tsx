@@ -7,7 +7,7 @@ import {
   type EffortChoice,
 } from '../../../hooks/useModels'
 import { ModelPicker } from '../../ui'
-import { fUsd, sumSessionCost } from '../../../utils/costFormat'
+import { fCny, sumSessionCost } from '../../../utils/costFormat'
 import type { Message } from '../../../types/chat'
 import { Check } from '../../../ui/icons'
 import { useT } from '../../../i18n'
@@ -88,9 +88,9 @@ export function ModelEffortCluster({
       {sessionCost > 0 && (
         <span
           className="lx-me-cost chat-session-cost"
-          title={t('chat.lucius.model.sessionCost', { cost: fUsd(sessionCost) })}
+          title={t('chat.lucius.model.sessionCost', { cost: fCny(sessionCost) })}
         >
-          {fUsd(sessionCost)}
+          {fCny(sessionCost)}
         </span>
       )}
       <ModelPicker

@@ -155,7 +155,23 @@ def test_status_reports_this_conversations_provider_pinned_model(monkeypatch):
     out = replies[0][0]
     assert "gpt-5.6-luna" in out
     assert "Codex CLI" in out
-    assert "low" in out and "on" in out and "$0.120" in out
+    assert "low" in out and "on" in out and "¥0.800" in out
+
+
+def test_cost_command_reports_yuan_estimates(monkeypatch):
+    monkeypatch.setattr(h, "_policy_allows_turn", lambda cid: True)
+    totals = {
+        1: {"cost_usd": 0.12, "turns": 3, "output_tokens": 1200},
+        30: {"cost_usd": 0.345, "turns": 18},
+    }
+    monkeypatch.setattr(
+        "backend.services.cost.cost_summary", lambda **k: {"total": totals[k["days"]]}
+    )
+    upd, replies = _update(args_text="/cost")
+    asyncio.run(h.handle_cost(upd, _ctx([])))
+    out = replies[0][0]
+    assert "Today: ¥0.800 • 3 turns • 1,200 out tokens" in out
+    assert "Last 30d: ¥2.30 • 18 turns" in out
 
 
 def test_model_picker_callback_persists_the_canonical_conversation_ref(monkeypatch):

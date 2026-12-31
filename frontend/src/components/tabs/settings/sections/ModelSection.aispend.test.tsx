@@ -180,8 +180,8 @@ describe('AiUsageSection — AI spend: search/fetch split from models/providers'
       const chart = await screen.findByLabelText('Cost trend')
       // Today stops at the current hour (2 PM) instead of drawing empty future hours.
       expect(chart.querySelectorAll('.rd-cost-trend-bar')).toHaveLength(15)
-      expect(screen.getByText('US$0.10 avg / turn')).toBeTruthy()
-      expect(screen.getByText('US$0.10 peak')).toBeTruthy()
+      expect(screen.getByText('¥0.67 avg / turn')).toBeTruthy()
+      expect(screen.getByText('¥0.67 peak')).toBeTruthy()
       expect(screen.getByText('12 AM')).toBeTruthy()
       expect(screen.getByText('2 PM')).toBeTruthy()
       expect(screen.queryByText('11 PM')).toBeNull()
@@ -228,12 +228,12 @@ describe('AiUsageSection — AI spend: search/fetch split from models/providers'
   it('shows bar details immediately on hover and keyboard focus without a native tooltip delay', async () => {
     render(<AiUsageSection toast={vi.fn()} />)
 
-    const bar = await screen.findByLabelText('10 AM · US$0.10 · 1 turn')
+    const bar = await screen.findByLabelText('10 AM · ¥0.67 · 1 turn')
     expect(bar.getAttribute('title')).toBeNull()
     expect(screen.queryByRole('tooltip')).toBeNull()
 
     fireEvent.mouseEnter(bar)
-    expect(screen.getByRole('tooltip').textContent).toBe('10 AM · US$0.10 · 1 turn')
+    expect(screen.getByRole('tooltip').textContent).toBe('10 AM · ¥0.67 · 1 turn')
 
     fireEvent.mouseLeave(bar)
     expect(screen.queryByRole('tooltip')).toBeNull()
@@ -259,9 +259,9 @@ describe('AiUsageSection — AI spend: search/fetch split from models/providers'
     expect(servicePanel?.textContent).toContain('Tavily')
     expect(servicePanel?.textContent).toContain('Serper')
     expect(servicePanel?.textContent).toContain('2 calls')
-    expect(servicePanel?.textContent).toContain('US$0.0120')
+    expect(servicePanel?.textContent).toContain('¥0.0800')
     expect(aiPanel?.textContent).not.toContain('Tavily')
-    expect(aiPanel?.textContent).toContain('Total spendUS$0.10')
+    expect(aiPanel?.textContent).toContain('Total spend¥0.67')
   })
 
   it('does not list the search-provider labels under By model or By provider', async () => {
@@ -279,13 +279,13 @@ describe('AiUsageSection — AI spend: search/fetch split from models/providers'
 
   it('shows a genuine sub-cent cost with enough precision to look nonzero', async () => {
     render(<AiUsageSection toast={vi.fn()} />)
-    // Serper's $0.002 must not render as the misleading "US$0.00".
-    await waitFor(() => expect(screen.getByText('US$0.0020')).toBeTruthy())
+    // Serper's $0.002 must not render as the misleading "¥0.00".
+    await waitFor(() => expect(screen.getByText('¥0.0133')).toBeTruthy())
   })
 
   it('still shows a cent-or-more cost at the familiar 2 decimal places', async () => {
     render(<AiUsageSection toast={vi.fn()} />)
-    await waitFor(() => expect(screen.getAllByText('US$0.10').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('¥0.67').length).toBeGreaterThan(0))
   })
 })
 

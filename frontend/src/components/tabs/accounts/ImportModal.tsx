@@ -35,6 +35,7 @@ import {
 import { ModelPicker } from '../../ui/ModelPicker'
 import { X, ArrowLeftRight, Plus, ChevronDown, ChevronRight, Check } from '../../../ui/icons'
 import { fDate, fMonthDay } from '../../../utils/format'
+import { formatCny } from '../../../utils/costFormat'
 import { fetchVaultItem, type VaultItem } from '../../../api/vault'
 import { PreviewLoading } from '../../vault/PreviewLoading'
 import { DocumentPreview } from '../../vault/DocumentPreview'
@@ -7057,7 +7058,7 @@ export function ImportModal({
                               >
                                 {preview.llmCostUsd > 0
                                   ? tr('accounts.import.facts.cost', {
-                                      cost: preview.llmCostUsd.toFixed(3),
+                                      cost: formatCny(preview.llmCostUsd, 3),
                                     })
                                   : tr('accounts.import.facts.fromMemory')}
                                 {' • '}

@@ -320,7 +320,7 @@ describe('StatementsModal — one clear status per row (owner, 2026-10-06)', () 
     ).toBeTruthy()
     expect(within(row).getByText('210 rows')).toBeTruthy()
     expect(within(row).getByText(/^Uploaded /)).toBeTruthy()
-    expect(within(row).getByText('AI read ≈ $0.03')).toBeTruthy()
+    expect(within(row).getByText('AI read ≈ ¥0.21')).toBeTruthy()
   })
 
   it('a booked row says when, what it added and linked, and the balance in words', async () => {
