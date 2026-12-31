@@ -71,6 +71,31 @@ def test_fetch_movers_parses_gainers(monkeypatch):
     assert rows[0]["change_pct"] == 8.5
 
 
+def test_fetch_movers_supplies_timeout_to_new_yfinance_crumb_api(monkeypatch):
+    quotes = [_make_quote("NVDA", "NVIDIA Corporation", 1200.0, 8.5)]
+    seen: dict = {}
+
+    class _ModernYfData:
+        def _get_crumb_basic(self, timeout):
+            seen["timeout"] = timeout
+            return "fake-crumb"
+
+        def get(self, url, **kw):
+            return _screener_payload(quotes)
+
+    import types
+
+    fake_ydata = types.ModuleType("yfinance.data")
+    fake_ydata.YfData = _ModernYfData
+    monkeypatch.setattr("yfinance.data", fake_ydata, raising=False)
+    monkeypatch.setattr(prices_mod, "_movers_cache", {})
+
+    result = prices_mod.fetch_movers(scr_ids=("day_gainers",), count=10)
+
+    assert [row["symbol"] for row in result["day_gainers"]] == ["NVDA"]
+    assert 0 < seen["timeout"] <= 30
+
+
 def test_fetch_movers_closes_response(monkeypatch):
     class _Response:
         closed = False

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import bisect
 import concurrent.futures
+import inspect
 import json
 import logging
 import math
@@ -814,6 +815,45 @@ def _response_json(response) -> dict:
             close()
 
 
+_YF_CRUMB_TIMEOUT = 10.0
+
+
+def _yf_crumb(yfd) -> str | None:
+    """Reuse yfinance's managed cookie/crumb across its timeout-signature change.
+
+    yfinance 1.9 requires an explicit timeout on this private helper; older supported
+    releases take no argument. Refuse to guess on a TypeError from inside the request.
+    """
+    getter = yfd._get_crumb_basic
+    try:
+        accepts_timeout = "timeout" in inspect.signature(getter).parameters
+    except (TypeError, ValueError):
+        accepts_timeout = False
+    if accepts_timeout:
+        return getter(timeout=_YF_CRUMB_TIMEOUT)
+    return getter()
+
+
+def _record_yahoo_quote_health(*, succeeded: bool, generation: int | None = None) -> None:
+    """Best-effort provider health for a live quote; generation also drives the history circuit.
+
+    Ordinary stock/ETF/FX quotes pass no generation so they update only the connector's
+    health, never the crypto/history cooldown. A bookkeeping failure must not fail a price.
+    """
+    try:
+        from backend.services.market_data_settings import (
+            record_yahoo_failure,
+            record_yahoo_success,
+        )
+
+        if succeeded:
+            record_yahoo_success(generation=generation)
+        else:
+            record_yahoo_failure(generation=generation)
+    except Exception as exc:  # noqa: BLE001 — health bookkeeping must not discard real quotes
+        _log.warning("prices: could not record Yahoo quote health (%s)", type(exc).__name__)
+
+
 def _yf_batch_quote(symbols: list[str]) -> dict[str, dict]:
     """Batched Yahoo v7 quote. Returns {symbol: raw_quote} for what resolved, or {} on ANY
     failure (so the caller falls back per-ticker). Reuses yfinance's managed crumb/cookie."""
@@ -823,7 +863,7 @@ def _yf_batch_quote(symbols: list[str]) -> dict[str, dict]:
         from yfinance import data as _ydata
 
         yfd = _ydata.YfData()
-        crumb = yfd._get_crumb_basic()
+        crumb = _yf_crumb(yfd)
         if not crumb:
             return {}
         out: dict[str, dict] = {}
@@ -3072,7 +3112,7 @@ def fetch_movers(
             from yfinance import data as _ydata
 
             yfd = _ydata.YfData()
-            crumb = yfd._get_crumb_basic()
+            crumb = _yf_crumb(yfd)
             if not crumb:
                 out[scr] = rows
                 continue
@@ -3381,11 +3421,7 @@ def _fetch_live_uncached(
         split_major_crypto_pairs,
         stale_crypto_quote,
     )
-    from backend.services.market_data_settings import (
-        acquire_yahoo_quote,
-        record_yahoo_failure,
-        record_yahoo_success,
-    )
+    from backend.services.market_data_settings import acquire_yahoo_quote
 
     yahoo_primary = MarketDataConfigStore().runtime()["yahoo_primary_for_major_crypto"]
     usd_pairs = [
@@ -3677,16 +3713,6 @@ def _fetch_live_uncached(
                         latency_ms=fallback_latency,
                     )
 
-    if yahoo_crypto_attempted:
-        if yahoo_crypto_prices:
-            record_yahoo_success(
-                generation=(yahoo_reservation or fallback_reservation)["generation"]
-            )
-        else:
-            record_yahoo_failure(
-                generation=(yahoo_reservation or fallback_reservation)["generation"]
-            )
-
     with concurrent.futures.ThreadPoolExecutor(max_workers=14) as ex:
         yf_futures = {
             sym: ex.submit(_fetch_one, sym)
@@ -3697,6 +3723,23 @@ def _fetch_live_uncached(
         symbol, price, previous = fut.result()
         if price is not None and price > 0 and (previous is None or previous > 0):
             raw_yf[sym] = (symbol, price, previous, None)
+
+    # Crypto's outcome still drives its reservation-bound history circuit. Ordinary
+    # stock/ETF/FX quotes have no reservation: a usable one records provider health without
+    # closing that circuit, and a miss counts only if crypto did not already record this fetch.
+    if yahoo_crypto_attempted:
+        _record_yahoo_quote_health(
+            succeeded=bool(yahoo_crypto_prices),
+            generation=(yahoo_reservation or fallback_reservation)["generation"],
+        )
+    if not qa_enabled:
+        yahoo_quote_symbols = [*yf_tickers, *fx_map.values(), *fx_inverse_map.values()]
+        if yahoo_quote_symbols:
+            any_yahoo_quote = any(symbol in raw_yf for symbol in yahoo_quote_symbols)
+            if any_yahoo_quote:
+                _record_yahoo_quote_health(succeeded=True)
+            elif not yahoo_crypto_attempted:
+                _record_yahoo_quote_health(succeeded=False)
 
     prices, prev_prices = {}, {}
     providers: dict[str, str | None] = {}
@@ -4046,6 +4089,7 @@ def fetch_yahoo_quotes(tickers: list[str]) -> dict:
             if price is not None and price > 0 and (prev is None or prev > 0):
                 raw[sym] = (price, prev, None)
 
+    _record_yahoo_quote_health(succeeded=bool(raw))
     now_iso = datetime.now(timezone.utc).isoformat()
     for sym in symbols:
         hit = raw.get(sym)
