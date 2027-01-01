@@ -54,6 +54,9 @@ configuration**. Each shows when it last answered (*Last successful 2 minutes ag
 | **Cooling down** / **Recovering** | The provider pushed back (usually too many requests); the app is pausing and will retry on its own. |
 | **Unavailable** | Recent calls failed. |
 
+For Yahoo Finance, ordinary stock, ETF and FX quotes count toward this status too, so a
+working quote clears an earlier failure without waiting for a crypto or price-history request.
+
 Or just ask Lucius: *"What's AAPL trading at right now?"*
 
 ## Crypto: which one goes first

@@ -93,6 +93,25 @@ def test_yf_batch_quote_closes_response_when_json_decode_fails(monkeypatch):
     assert response.closed
 
 
+def test_yf_batch_quote_supplies_timeout_to_new_yfinance_crumb_api(monkeypatch):
+    response = _ClosingResponse({"quoteResponse": {"result": [{"symbol": "AAPL"}]}})
+    seen: dict = {}
+
+    class _ModernYfData:
+        def _get_crumb_basic(self, timeout):
+            seen["timeout"] = timeout
+            return "crumb"
+
+        def get(self, url):
+            return response
+
+    monkeypatch.setattr(importlib.import_module("yfinance.data"), "YfData", _ModernYfData)
+
+    assert p._yf_batch_quote(["AAPL"]) == {"AAPL": {"symbol": "AAPL"}}
+    assert 0 < seen["timeout"] <= 30
+    assert response.closed
+
+
 def test_fetch_chart_closes_response(monkeypatch):
     response = _ClosingResponse({"chart": {"result": []}})
 
