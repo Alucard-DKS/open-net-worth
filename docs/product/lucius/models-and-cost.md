@@ -118,7 +118,9 @@ conversations by size, not message count**): Lucius keeps the whole conversation
 until it fills a large share of the model's context window (about half, at most ~160K tokens),
 then summarizes the oldest part in one go. A long chat of short messages is no longer compacted
 every few turns, and no earlier message is ever dropped without the summary covering it. The
-last few exchanges are always kept word for word.
+last few exchanges are always kept word for word. On OpenCode Go the window is the one each
+model declares in the gateway's live model list, so new or re-sized Go models are picked up
+automatically.
 
 ## See what it costs
 

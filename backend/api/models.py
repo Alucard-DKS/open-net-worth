@@ -60,7 +60,7 @@ from backend.core.config import get_settings
 from backend.core.errors import ConfigurationError, ProviderDisabledError, ValidationError
 from backend.core.io import atomic_write_text
 from backend.core.net_guard import UnresolvableHostError, UnsafeUrlError
-from backend.core.opencode_go import is_opencode_go_endpoint
+from backend.core.opencode_go import OPENCODE_GO_PROVIDER_KEY, is_opencode_go_endpoint
 from backend.db import app_config_store
 from backend.db.model_config_store import (
     CLAUDE_CLI_ALIASES,
@@ -167,7 +167,9 @@ _CACHE_TTL_SECONDS = 6 * 60 * 60
 # v5: cache file shape changed to a multi-key {providers: {key: {...}}} map (a v4
 # single-slot file would just miss and re-fetch).
 # v6: a Codex CLI static floor is no longer cached as "live" — a v5 file may hold one.
-_CACHE_SCHEMA = 6
+# v7: OpenCode Go rows carry the declared context_window (limit.context), recorded for
+# compaction; a v6 cache has no declared window to read and is re-fetched once.
+_CACHE_SCHEMA = 7
 
 _ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
 _ANTHROPIC_VERSION = "2023-06-01"
@@ -1212,14 +1214,21 @@ def _fetch_openai_models(base_url: str, api_key: str) -> list[dict]:
     it (OpenRouter's ``architecture.input_modalities`` — nothing else we talk to does) the
     declaration is RECORDED into the config store, so the runtime pre-send check in
     services/vision_capability.py gets authoritative data without making a live call of its own.
+
+    OpenCode Go's ``limit.context`` (the input window) is read from the same live rows,
+    kept on the row as ``context_window`` and recorded through
+    ``services.model_context_capability`` so compaction follows new or re-sized Go models
+    without a code change.
     """
     from backend.ai.models.capabilities import can_disable_reasoning, effort_levels
     from backend.core.vision_names import vision_from_modalities
     from backend.db.model_config_store import _infer_provider_key
+    from backend.services.model_context_capability import record_declared_context_windows
     from backend.services.vision_capability import record_vision_capability
 
     provider_key = _infer_provider_key("openai_compatible", base_url) or ""
     stored_vision = _vision_rows()
+    declared_windows: dict[str, int] = {}
 
     url = base_url.rstrip("/") + "/models"
     _assert_endpoint_allowed(url)
@@ -1253,24 +1262,31 @@ def _fetch_openai_models(base_url: str, api_key: str) -> list[dict]:
             # Never overwrites a "learned" refusal or the owner's own override — the
             # provenance ratchet lives in record_vision_capability.
             record_vision_capability(f"{provider_key}:{m['id']}", declared, "declared")
-        out.append(
-            {
-                "id": m["id"],
-                "reasoning": bool(levels),
-                "effort_levels": levels,
-                "can_disable": can_disable_reasoning(
-                    "openai_compatible",
-                    base_url,
-                    m["id"],
-                    m.get("supported_parameters"),
-                    reasoning_meta,
-                    cross_ref,
-                ),
-                # True/False/None — None means "nobody knows", which the picker must render
-                # as no claim at all rather than as "no vision" (see services/vision_capability.py).
-                "vision": _vision_for(provider_key, m["id"], declared, stored_vision),
-            }
-        )
+        row = {
+            "id": m["id"],
+            "reasoning": bool(levels),
+            "effort_levels": levels,
+            "can_disable": can_disable_reasoning(
+                "openai_compatible",
+                base_url,
+                m["id"],
+                m.get("supported_parameters"),
+                reasoning_meta,
+                cross_ref,
+            ),
+            # True/False/None — None means "nobody knows", which the picker must render
+            # as no claim at all rather than as "no vision" (see services/vision_capability.py).
+            "vision": _vision_for(provider_key, m["id"], declared, stored_vision),
+        }
+        if is_opencode_go_endpoint(base_url):
+            limit = m.get("limit")
+            context = limit.get("context") if isinstance(limit, dict) else None
+            if isinstance(context, int) and not isinstance(context, bool) and context > 0:
+                row["context_window"] = context
+                declared_windows[m["id"]] = context
+        out.append(row)
+    if declared_windows:
+        record_declared_context_windows(OPENCODE_GO_PROVIDER_KEY, declared_windows)
     return out
 
 

@@ -3807,9 +3807,11 @@ def _extract_turn_fold_result(session_id: str) -> tuple[Optional[str], Optional[
 
 def _last_measured_prompt(session_id: str, model: str, base_url: str) -> tuple[Optional[int], int]:
     """The previous turn's largest request as the provider reported it, and the context
-    window to measure it against (the provider's own figure wins over the table)."""
+    window to measure it against: the provider's own reported figure wins, then OpenCode
+    Go's live-declared ``limit.context`` (pinned fallback), then the vendored table."""
     from backend.ai.models.price_map import max_input_tokens
     from backend.services.cost import session_chat_records
+    from backend.services.model_context_capability import declared_context_window
 
     try:
         rows = session_chat_records(session_id)
@@ -3817,8 +3819,8 @@ def _last_measured_prompt(session_id: str, model: str, base_url: str) -> tuple[O
         rows = []
     last = rows[-1] if rows else {}
     window = _positive_int(last.get("context_window")) if last.get("model") == model else None
-    return _positive_int(last.get("peak_prompt_tokens")), window or max_input_tokens(
-        model, base_url
+    return _positive_int(last.get("peak_prompt_tokens")), (
+        window or declared_context_window(model, base_url) or max_input_tokens(model, base_url)
     )
 
 

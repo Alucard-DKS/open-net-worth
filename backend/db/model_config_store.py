@@ -1391,6 +1391,26 @@ class ModelConfigStore(NamespacedSettingsStore):
         raw["vision"] = rows
         self._write_raw(raw)
 
+    def context_windows(self) -> dict:
+        """Provider-declared input windows learned from live catalogs, keyed "<provider>:<model>".
+
+        Each row is ``{"tokens": int, "source": "declared"}``. Read by
+        ``services.model_context_capability.declared_context_window``; the reader skips a
+        malformed row, so this must never raise.
+        """
+        rows = self._read_raw().get("context_windows")
+        return rows if isinstance(rows, dict) else {}
+
+    def set_context_windows(self, rows: dict) -> None:
+        """Replace the stored provider-declared context-window map.
+
+        Only the capability service writes here; the store stays a dumb writer, like
+        ``set_vision_capability``.
+        """
+        raw = self._read_raw()
+        raw["context_windows"] = dict(rows)
+        self._write_raw(raw)
+
     def update(self, changes: dict) -> dict:
         """Persist a partial patch to the instance default and return the public view.
 

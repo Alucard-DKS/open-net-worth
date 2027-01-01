@@ -20,6 +20,22 @@ from urllib.parse import urlsplit
 
 # The OpenAI-compatible surface of the Go plan. Old /zen/go URLs stay accepted aliases.
 OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
+OPENCODE_GO_PROVIDER_KEY = "opencode_go"
+
+# Fallback input windows for DeepSeek models while no live /models row has been learned yet
+# (fresh install or a failed catalog fetch). Only DeepSeek gets a pinned fallback; minimax
+# and other Go models rely on the persisted live value (or the existing 200K fallback).
+# The gateway advertises these in data[].limit.context and the live value always wins.
+OPENCODE_GO_CONTEXT_WINDOWS: dict[str, int] = {
+    "deepseek-v4.1-flash": 1_000_000,
+    "deepseek-v4-pro": 1_000_000,
+    "deepseek-v4.1-flash-fast": 1_000_000,
+}
+
+
+def opencode_go_context_window(model: str) -> Optional[int]:
+    """DeepSeek fallback window for a Go model; None for anything else (let callers fall through)."""
+    return OPENCODE_GO_CONTEXT_WINDOWS.get((model or "").strip())
 
 
 def is_opencode_go_endpoint(base_url: str) -> bool:

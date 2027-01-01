@@ -21,6 +21,17 @@ do not run (ADR `2026-11-24-the-context-window-starts-where-the-fold-ends-and-mo
 - A turn folds only when its prompt (overhead from the last provider-reported prompt + byte/4
   estimate of what would be sent) passes `min(55% of the window, 160K)`, and then cuts to
   `min(30%, 90K)`, so folds are far apart and the cache and a reused CLI session survive.
+- The window itself (`_last_measured_prompt` in `assistant.py`) prefers the provider-reported
+  `context_window` on the last cost row for this model. Otherwise OpenCode Go is asked through
+  `services/model_context_capability.declared_context_window`: the `limit.context` learned
+  from the gateway's live `/models` list, persisted per `<provider>:<model>` in the config
+  store (`context_windows`), with pinned fallbacks in `core/opencode_go.py` for the current
+  DeepSeek models only (minimax and other Go models have no pinned fallback). New or re-sized
+  Go models are picked up on the next catalog refresh without a code change; an unseen id with
+  no declared row falls through. Other providers keep
+  `price_map.max_input_tokens` (vendored map → 200K). This lookup belongs only to the
+  token-pressure window: the flag-off path and the skill-catalog budget still call
+  `max_input_tokens`.
 - Never folded: the last 20 messages, the last two exchanges, this turn. Cuts land on real
   user messages only (never between a tool call and its result). A fold that frees less than
   `max(4K, 10% of the window)` is skipped. Long ranges fold in steps of ≤240K chars; a failed
