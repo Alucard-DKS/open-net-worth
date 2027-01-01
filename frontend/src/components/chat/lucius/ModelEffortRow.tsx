@@ -7,7 +7,7 @@ import {
   type EffortChoice,
 } from '../../../hooks/useModels'
 import { ModelPicker } from '../../ui'
-import { fCny, sumSessionCost } from '../../../utils/costFormat'
+import { fCny, sumSessionCost, sumSessionPlanIncluded } from '../../../utils/costFormat'
 import type { Message } from '../../../types/chat'
 import { Check } from '../../../ui/icons'
 import { useT } from '../../../i18n'
@@ -72,6 +72,7 @@ export function ModelEffortCluster({
   }, [effort, effortChoices, onEffortChange, showEffort])
 
   const sessionCost = useMemo(() => sumSessionCost(messages), [messages])
+  const sessionPlanIncluded = useMemo(() => sumSessionPlanIncluded(messages), [messages])
 
   const modelTitle =
     (activeModel
@@ -87,10 +88,19 @@ export function ModelEffortCluster({
     <div className="lx-me-cluster">
       {sessionCost > 0 && (
         <span
-          className="lx-me-cost chat-session-cost"
-          title={t('chat.lucius.model.sessionCost', { cost: fCny(sessionCost) })}
+          className={'lx-me-cost chat-session-cost' + (sessionPlanIncluded > 0 ? ' has-plan' : '')}
+          title={
+            t('chat.lucius.model.sessionCost', { cost: fCny(sessionCost) }) +
+            (sessionPlanIncluded > 0 ? ` · ${t('chat.cost.planIncludedFull')}` : '')
+          }
         >
           {fCny(sessionCost)}
+          {sessionPlanIncluded > 0 && (
+            <span className="chat-session-cost__plan">
+              {' · '}
+              {t('chat.cost.sessionIncludesPlan')}
+            </span>
+          )}
         </span>
       )}
       <ModelPicker

@@ -110,7 +110,7 @@
   "settings.aiUsage.window": "Kostenzeitraum",
   "settings.aiUsage.windowCurrent": "Kostenzeitraum: {window}",
   "settings.aiUsage.title": "KI-Kosten",
-  "settings.aiUsage.sub": "Pro Durchlauf gemessen, über alle Bereiche, die ein Modell aufrufen",
+  "settings.aiUsage.sub": "Erfasster KI-Nutzungswert pro Durchlauf über alle Bereiche, die ein Modell aufrufen – inklusive im Abo enthaltener Nutzung zum Listenpreis",
   "settings.aiUsage.totalSpend": "Gesamtkosten",
   "settings.aiUsage.turnsLabel": "Durchläufe",
   "settings.aiUsage.tokensIn": "Tokens rein",
@@ -1270,5 +1270,8 @@
   "settings.shell.searchLabel": "Einstellungen durchsuchen",
   "settings.shell.clearSearch": "Suche löschen",
   "settings.shell.noHits": "Keine passenden Einstellungen",
-  "settings.shell.yourProfile": "Dein Profil"
+  "settings.shell.yourProfile": "Dein Profil",
+  "settings.aiUsage.totalValue": "KI-Nutzungswert gesamt",
+  "settings.aiUsage.planIncludedNote": "Enthält {amount} für im Abo enthaltene Nutzung zum Listenpreis – keine tatsächliche Barzahlung.",
+  "settings.aiUsage.planIncludedTag": "im Abo, Listenpreis"
 }

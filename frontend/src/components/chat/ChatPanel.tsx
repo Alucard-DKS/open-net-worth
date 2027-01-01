@@ -31,7 +31,7 @@ import {
   useChatScrollPin,
   type HeldPlace,
 } from '../../utils/chatScroll'
-import { fCny, sumSessionCost } from '../../utils/costFormat'
+import { fCny, sumSessionCost, sumSessionPlanIncluded } from '../../utils/costFormat'
 import { fDateTime } from '../../utils/format'
 import { ConversationBrowser } from './ConversationBrowser'
 import { ConversationMenu, shortWhen, type ConversationKind } from './ConversationMenu'
@@ -561,6 +561,7 @@ export function ChatPanel({
 
   // Running cost total for this conversation.
   const sessionCost = useMemo(() => sumSessionCost(messages), [messages])
+  const sessionPlanIncluded = useMemo(() => sumSessionPlanIncluded(messages), [messages])
 
   const dragging = useRef(false)
   const sideRef = useRef<HTMLElement>(null)
@@ -1160,10 +1161,19 @@ export function ChatPanel({
                   a glance (owner). Desktop keeps it. */}
                 {density.showCost && !isMobile && sessionCost > 0 && (
                   <span
-                    className="chat-session-cost"
-                    title={tr('chat.panel.sessionCost', { cost: fCny(sessionCost) })}
+                    className={'chat-session-cost' + (sessionPlanIncluded > 0 ? ' has-plan' : '')}
+                    title={
+                      tr('chat.panel.sessionCost', { cost: fCny(sessionCost) }) +
+                      (sessionPlanIncluded > 0 ? ` · ${tr('chat.cost.planIncludedFull')}` : '')
+                    }
                   >
                     {fCny(sessionCost)}
+                    {sessionPlanIncluded > 0 && (
+                      <span className="chat-session-cost__plan">
+                        {' · '}
+                        {tr('chat.cost.sessionIncludesPlan')}
+                      </span>
+                    )}
                   </span>
                 )}
                 {/* ONE control: the tier rides in the trigger, and the panel opens on a root

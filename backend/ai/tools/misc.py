@@ -402,6 +402,13 @@ async def get_cost_summary(input_data: dict):
     result = cost_summary_in_cny(cost_service.cost_summary(days=days))
     result["currency"] = "CNY"
     result["usd_to_cny_display_rate"] = CNY_PER_USD
+    # Guidance for Lucius lives in the RESULT, not the tool schema (which has a budget):
+    # every totals bucket's plan_included_cny is usage VALUE, not a cash charge.
+    result["plan_included_note"] = (
+        "cost_cny includes plan_included_cny: the list-price value of usage already covered "
+        "by a subscription plan (Claude Code, Codex, or OpenCode Go), NOT cash charged. "
+        "When explaining AI spend, state that plan_included_cny is included in the plan."
+    )
     return json.dumps(result), None
 
 

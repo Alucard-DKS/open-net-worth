@@ -60,6 +60,7 @@ from backend.core.config import get_settings
 from backend.core.errors import ConfigurationError, ProviderDisabledError, ValidationError
 from backend.core.io import atomic_write_text
 from backend.core.net_guard import UnresolvableHostError, UnsafeUrlError
+from backend.core.opencode_go import is_opencode_go_endpoint
 from backend.db import app_config_store
 from backend.db.model_config_store import (
     CLAUDE_CLI_ALIASES,
@@ -419,7 +420,15 @@ def _validate_credentials(
                     return "invalid", [], explained
                 return "unreachable", [], explained
             data = resp.json().get("data") or []
-            ids = [m["id"] for m in data if isinstance(m, dict) and m.get("id")]
+            # OpenCode Go's list carries non-chat rows (decision / embedding models); its
+            # picker must offer only the text tool-calling models the assistant can use.
+            ids = [
+                m["id"]
+                for m in data
+                if isinstance(m, dict)
+                and m.get("id")
+                and (not is_opencode_go_endpoint(base_url) or _model_capability_ok(m))
+            ]
 
         if not ids:
             return "unreachable", [], f"{label} returned no models."
@@ -694,8 +703,7 @@ def put_provider_credentials(provider_key: str, body: ProviderCredentialsUpdate)
     # Update the models cache on success so GET /api/models benefits immediately.
     note = _cli_catalog_note(transport) if status == "valid" else None
     if status == "valid" and models and not note:
-        cache_key = _cache_key(provider_key, base_url)
-        _write_cache(cache_key, _annotate_ids(models, transport, base_url))
+        _remember_validated_models(provider_key, transport, base_url, models)
 
     public = store.providers_public()
     result: dict = {"configured_providers": public, "key_status": status, "checked_at": checked_at}
@@ -930,7 +938,7 @@ def validate_provider_credentials(provider_key: str):
 
     note = _cli_catalog_note(transport) if status == "valid" else None
     if status == "valid" and models and not note:
-        _write_cache(_cache_key(provider_key, base_url), _annotate_ids(models, transport, base_url))
+        _remember_validated_models(provider_key, transport, base_url, models)
 
     result: dict = {"key_status": status, "checked_at": checked_at}
     if status == "valid":
@@ -1130,6 +1138,21 @@ def _model_capability_ok(m: dict) -> bool:
       ``dall-e-3``/``tts-1``/``whisper``/``text-embedding-*`` — are still dropped. A
       plain text id (``grok-4.5``, ``gpt-4o``) has no such token and is kept.
     """
+    # OpenCode Go / Console style metadata (top-level ``type`` + ``capabilities``): trust
+    # what the provider declares. The assistant needs a chat model that supports tools and
+    # emits text — drop decision/embedding rows, audio/image-only rows and tool-less rows.
+    caps = m.get("capabilities")
+    if m.get("type") in ("chat", "embedding", "decision") and isinstance(caps, dict):
+        if m.get("type") != "chat":
+            return False
+        tools = caps.get("tools")
+        if isinstance(tools, dict) and tools.get("supported") is not True:
+            return False
+        out = (m.get("modalities") or {}).get("output")
+        if isinstance(out, list) and "text" not in out:
+            return False
+        return True
+
     supported = m.get("supported_parameters")
     out_modalities = (m.get("architecture") or {}).get("output_modalities")
     has_metadata = isinstance(supported, list) or isinstance(out_modalities, list)
@@ -1220,7 +1243,12 @@ def _fetch_openai_models(base_url: str, api_key: str) -> list[dict]:
             reasoning_meta,
             cross_ref,
         )
-        declared = vision_from_modalities((m.get("architecture") or {}).get("input_modalities"))
+        if is_opencode_go_endpoint(base_url):
+            # Go lists concrete MIME types ("image/jpeg"); the shared reader wants families.
+            input_mods = (m.get("modalities") or {}).get("input") or []
+            declared = vision_from_modalities([str(v).split("/")[0] for v in input_mods])
+        else:
+            declared = vision_from_modalities((m.get("architecture") or {}).get("input_modalities"))
         if declared is not None and provider_key:
             # Never overwrites a "learned" refusal or the owner's own override — the
             # provenance ratchet lives in record_vision_capability.
@@ -1475,6 +1503,21 @@ def _bust_models_cache() -> None:
             MODELS_CACHE_JSON.unlink(missing_ok=True)
     except OSError:
         logger.debug("could not bust models cache", exc_info=True)
+
+
+def _remember_validated_models(
+    provider_key: str, transport: str, base_url: str, models: list[str]
+) -> None:
+    """Cache a successful validation's bare ids for the picker.
+
+    OpenCode Go is the exception: its /models rows carry metadata (vision, context, ...)
+    that only the normalizer in ``_fetch_openai_models`` reads, and a bare-id cache would
+    throw it away. Bust instead so the next picker read fetches the normalized rows.
+    """
+    if is_opencode_go_endpoint(base_url):
+        _bust_models_cache()
+        return
+    _write_cache(_cache_key(provider_key, base_url), _annotate_ids(models, transport, base_url))
 
 
 def _fallback_models(transport: str, configured_model: str, base_url: str = "") -> list[dict]:

@@ -69,6 +69,7 @@ from typing import Optional
 from backend.core import onw_ai
 from backend.core.config import get_settings
 from backend.core.errors import ConfigurationError, ValidationError
+from backend.core.opencode_go import OPENCODE_GO_BASE_URL, is_opencode_go_endpoint
 from backend.db.payload_store import NamespacedSettingsStore
 from backend.db.tables import secret_config
 from backend.models.model_config import VALID_PROVIDERS
@@ -394,6 +395,32 @@ PROVIDER_CATALOG: list = [
         ],
     },
     {
+        # OpenCode Go subscription gateway (its OpenAI-compatible surface). Every request to
+        # it must carry a stable per-conversation `x-opencode-session` plus the client's own
+        # User-Agent; OpenAIProvider injects both from this exact endpoint, not from a key.
+        # The endpoint is fixed: a stored URL override is ignored for non-editable presets.
+        "key": "opencode_go",
+        "label": "OpenCode Go",
+        "transport": "openai_compatible",
+        "base_url": "https://opencode.ai/inference/go/openai/v1",
+        "needs_api_key": True,
+        "editable_base_url": False,
+        # Seeds/floor only — GET /api/models reads the live list while the key is reachable.
+        # All are chat models that speak Chat Completions (the transport this preset uses).
+        "model_hints": [
+            "deepseek-v4.1-flash",
+            "deepseek-v4.1-flash-fast",
+            "glm-5.3-flash",
+            "glm-5.3",
+            "kimi-k3.2-flash",
+            "minimax-m3.1-flash",
+            "mimo-v2.6-flash",
+            "qwen3.8-flash",
+            "gpt-5.6-luna",
+            "grok-4.7",
+        ],
+    },
+    {
         # LiteLLM proxy (the local AI-gateway) — an OpenAI-compatible server that fans
         # out to 100+ providers. A user who wants LiteLLM's breadth runs the proxy and
         # points us at it (BYO gateway; we take no litellm dependency). Default port
@@ -436,11 +463,95 @@ _PROVIDERS_BY_KEY: dict[str, dict] = {e["key"]: e for e in PROVIDER_CATALOG}
 # copy of that row, so there is no second catalog and nothing to migrate.
 CUSTOM_KEY_RE = re.compile(r"^custom(_[a-z0-9]{1,24})?$")
 _MAX_LABEL_LEN = 60
+OPENCODE_GO_KEY = "opencode_go"
 
 
 def is_custom_key(key: str) -> bool:
     """True for ``custom`` and every ``custom_<id>`` endpoint."""
     return bool(CUSTOM_KEY_RE.match(key or ""))
+
+
+def _remap_provider_ref(ref: str, mapping: dict) -> str:
+    """Rewrite the provider prefix of a ``"<provider_key>:<model>"`` reference, if mapped."""
+    prefix, sep, tail = (ref or "").partition(":")
+    if sep and prefix in mapping:
+        return f"{mapping[prefix]}:{tail}"
+    return ref
+
+
+def _migrate_opencode_go(data: dict) -> dict:
+    """Move an OpenCode Go endpoint out of the generic custom bucket into the built-in
+    ``opencode_go`` provider — ONE provider, never a custom and a built-in row side by side.
+
+    The generic OpenAI-compatible escape hatch is how OpenCode Go was configured before it
+    was a catalog preset. Its credentials stay the same endpoint's; only their storage key
+    changes. Every stored ``"<provider>:<model>"`` reference in the model config (the
+    instance default, task pins, vision capability keys) is rewritten with it so nothing
+    is left pointing at the removed custom key.
+
+    Returns a NEW dict only when something changed; otherwise the SAME object (every other
+    read path relies on identity to know whether a re-save is needed). A custom endpoint
+    that is not OpenCode Go is untouched.
+    """
+    providers = data.get("providers")
+    if not isinstance(providers, dict):
+        return data
+    moving = [
+        key
+        for key, creds in providers.items()
+        if is_custom_key(key)
+        and isinstance(creds, dict)
+        and is_opencode_go_endpoint(str(creds.get("base_url") or ""))
+    ]
+    if not moving:
+        return data
+
+    out = dict(data)
+    target = providers.get(OPENCODE_GO_KEY)
+    merged: dict = dict(target) if isinstance(target, dict) else {}
+    for key in moving:
+        old = providers[key]
+        for field, value in old.items():
+            # The endpoint is fixed by the preset; the custom row's display name belongs to
+            # the custom bucket, not to the built-in provider's label.
+            if field in ("base_url", "label"):
+                continue
+            if field == "api_key":
+                if value and not (merged.get("api_key") or "").strip():
+                    merged["api_key"] = value
+            elif field not in merged or merged[field] in (None, ""):
+                merged[field] = value
+    merged["base_url"] = OPENCODE_GO_BASE_URL
+    new_providers = {k: v for k, v in providers.items() if k not in moving}
+    new_providers[OPENCODE_GO_KEY] = merged
+    out["providers"] = new_providers
+
+    mapping = {key: OPENCODE_GO_KEY for key in moving}
+    if isinstance(out.get("default_model"), str):
+        remapped = _remap_provider_ref(out["default_model"], mapping)
+        if remapped != out["default_model"]:
+            out["default_model"] = remapped
+    if isinstance(out.get("task_models"), dict):
+        tasks = out["task_models"]
+        remapped_tasks = {
+            task: (_remap_provider_ref(ref, mapping) if isinstance(ref, str) else ref)
+            for task, ref in tasks.items()
+        }
+        if remapped_tasks != tasks:
+            out["task_models"] = remapped_tasks
+    if isinstance(out.get("vision"), dict):
+        vision = out["vision"]
+        remapped_vision = {
+            k: v
+            for k, v in vision.items()
+            if not (isinstance(k, str) and k.partition(":")[0] in mapping)
+        }
+        for k, v in vision.items():
+            if isinstance(k, str) and k.partition(":")[0] in mapping:
+                remapped_vision.setdefault(_remap_provider_ref(k, mapping), v)
+        if remapped_vision != vision:
+            out["vision"] = remapped_vision
+    return out
 
 
 def _provider_entry(key: str) -> Optional[dict]:
@@ -559,7 +670,9 @@ class ModelConfigStore(NamespacedSettingsStore):
         data = super().get()
         if data:
             data = self._migrate_legacy_api_key(data)
-            migrated = self._migrate_default_model(data)
+            # Keep the pre-migration object in ``data`` for the identity check below: the
+            # OpenCode Go migration is pure and relies on this caller to persist its result.
+            migrated = self._migrate_default_model(_migrate_opencode_go(data))
             # PERSIST the composition. Recomposing on every read would leave the old trio
             # stored indefinitely — a second, stale copy of the default that anything
             # writing the raw row could contradict. Migrate once, then the row IS the truth.

@@ -6,7 +6,7 @@ order: 40
 audience: [user]
 status: stable
 related: [getting-started/first-run, getting-started/open-net-worth-ai, lucius/models-and-cost, operations/terminal, getting-started/what-is-open-net-worth]
-keywords: [ai provider, open net worth ai, ai credit, model, api key, claude code, codex, subscription, anthropic, openai, openrouter, gemini, ollama, lm studio, cost, setup]
+keywords: [ai provider, open net worth ai, ai credit, model, api key, claude code, codex, subscription, anthropic, openai, openrouter, opencode go, gemini, ollama, lm studio, cost, setup]
 ---
 
 # Connecting an AI provider
@@ -20,7 +20,7 @@ There are three kinds of connection:
 | Option | You need | Cost |
 |---|---|---|
 | **[A subscription you already pay for](#use-a-claude-or-chatgpt-subscription)** — Claude Code or Codex | A Claude or ChatGPT plan that includes it | Included in your plan; plan limits apply |
-| **[An API key](#use-an-api-key)** — OpenRouter, Anthropic, OpenAI, Gemini, xAI, Zhipu | An account with that provider | Pay per use, billed by the provider |
+| **[An API key](#use-an-api-key)** — OpenRouter, OpenCode Go, Anthropic, OpenAI, Gemini, xAI, Zhipu | An account with that provider | Pay per use, billed by the provider |
 | **[A local model](#use-a-local-model)** — Ollama, LM Studio, LiteLLM | A model running on your own computer | Free, but needs a capable machine |
 | **[Open Net Worth AI](#use-open-net-worth-ai)** — our own AI service | Private Cloud, or credit bought on cloud.opennetworth.ai | Included with Private Cloud; otherwise prepaid credit |
 
@@ -143,6 +143,7 @@ file](../operations/upgrading.md#docker), or mount your own volumes at `/home/on
 | Provider (as listed in the app) | Where to get a key |
 |---|---|
 | **OpenRouter** | [openrouter.ai](https://openrouter.ai) → sign in → **Keys** → **Create key**. Add credits under **Credits**. One key reaches models from many companies. Pick a model on par with Claude Sonnet, such as GLM or Kimi — weaker models slip on long tasks. |
+| **OpenCode Go** | [opencode.ai](https://opencode.ai/console) → sign in → **Go subscription**, then **API keys** → **Create API key**. The key works with a Go plan or a funded workspace balance. The endpoint is fixed to OpenCode Go's OpenAI-compatible address; Open Net Worth identifies itself and sends a stable session ID for each conversation, as Go requires. |
 | **Anthropic** | [console.anthropic.com](https://console.anthropic.com) → **API keys** → **Create key**. Add credit under **Billing**. Keys start with `sk-ant-`. On a Claude Max or Team plan, claim the plan's monthly API credits first: on [claude.ai](https://claude.ai), **Settings → Billing** → **API credits** → **Link organization**, then create the key in that Console organization. Credits expire at the end of each billing cycle. Pro includes none. |
 | **OpenAI** | [platform.openai.com](https://platform.openai.com) → **API keys** → **Create new secret key**. Add credit under **Billing**. |
 | **Google Gemini** | [aistudio.google.com](https://aistudio.google.com) → **Get API key** → **Create API key**. |
@@ -205,9 +206,11 @@ use Lucius.
 
 To see and control it:
 
-- **Settings → Cost & Performance → AI spend** shows what you've spent — today, yesterday, the last
-  7 or 30 days, or all time — with a timeline, a breakdown by surface, provider and model, and a
-  projected monthly cost.
+- **Settings → Cost & Performance → AI spend** shows your recorded AI usage value — today,
+  yesterday, the last 7 or 30 days, or all time — with a timeline, a breakdown by surface,
+  provider and model, and a projected monthly cost. Usage covered by a subscription plan
+  (Claude Code or Codex CLI on a plan login, OpenCode Go) is marked **plan-included**: that part
+  is the list-price value of the plan's usage, not cash charged to you.
 - **Settings → AI → Task models** runs background chores (like automations) on a cheaper model;
   chat keeps your default.
 - **Settings → Chat** has switches for extras that use tokens, such as follow-up

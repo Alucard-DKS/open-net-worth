@@ -67,6 +67,8 @@ export interface CostTotals {
   cache_read_tokens: number
   output_tokens: number
   cost_usd: number
+  /** Of cost_usd: list-price value of plan-included usage (not cash charged). */
+  plan_included_usd?: number
 }
 
 /** Sort a {key → CostTotals} map by cost_usd descending and return as an array. */
@@ -91,4 +93,19 @@ export function totalTokens(t: CostTotals): number {
  */
 export function sumSessionCost(messages: ReadonlyArray<{ usage?: { cost_usd: number } }>): number {
   return messages.reduce((acc, m) => acc + (m.usage?.cost_usd ?? 0), 0)
+}
+
+/**
+ * The part of a conversation's running cost that is list-price value for usage a
+ * subscription plan covers (Claude Code / Codex / OpenCode Go) — not cash spent.
+ */
+export function sumSessionPlanIncluded(
+  messages: ReadonlyArray<{
+    usage?: { cost_usd?: number; cost_basis?: string | null }
+  }>,
+): number {
+  return messages.reduce(
+    (acc, m) => acc + (m.usage?.cost_basis === 'plan_included' ? (m.usage.cost_usd ?? 0) : 0),
+    0,
+  )
 }

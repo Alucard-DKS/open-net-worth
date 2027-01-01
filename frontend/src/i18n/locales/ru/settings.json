@@ -110,7 +110,7 @@
   "settings.aiUsage.window": "Период учёта расходов",
   "settings.aiUsage.windowCurrent": "Период учёта расходов: {window}",
   "settings.aiUsage.title": "Расходы на ИИ",
-  "settings.aiUsage.sub": "Расходы учитываются за каждый цикл во всех разделах, где используются модели",
+  "settings.aiUsage.sub": "Учтённая стоимость использования ИИ за каждый ход по всем разделам, вызывающим модель, — включая покрытое подпиской использование по прайс-листу",
   "settings.aiUsage.totalSpend": "Общие расходы",
   "settings.aiUsage.turnsLabel": "Циклы",
   "settings.aiUsage.tokensIn": "Входные токены",
@@ -1270,5 +1270,8 @@
   "settings.shell.searchLabel": "Поиск по настройкам",
   "settings.shell.clearSearch": "Очистить поиск",
   "settings.shell.noHits": "Нет соответствующих настроек",
-  "settings.shell.yourProfile": "Ваш профиль"
+  "settings.shell.yourProfile": "Ваш профиль",
+  "settings.aiUsage.totalValue": "Общая стоимость использования ИИ",
+  "settings.aiUsage.planIncludedNote": "Включает {amount} за использование, покрытое подпиской, по прайс-листу — это не фактическое денежное списание.",
+  "settings.aiUsage.planIncludedTag": "по подписке, по прайс-листу"
 }
