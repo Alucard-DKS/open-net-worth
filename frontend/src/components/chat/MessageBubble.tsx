@@ -644,6 +644,10 @@ export function CostChip({ usage }: { usage: TurnUsage }) {
   const out = usage.output_tokens ?? 0
   const cost =
     usage.price_known === false ? t('chat.cost.priceUnknown') : fCnyApprox(usage.cost_usd)
+  // A subscription-covered turn (Claude Code / Codex / OpenCode Go) is recorded at
+  // list price for the quota it consumed. It is not a cash charge — say so right here,
+  // beside the figure, not only in a tooltip or a settings page.
+  const planIncluded = usage.cost_basis === 'plan_included'
 
   const parts: string[] = []
   if (inp) parts.push(t('chat.cost.in', { n: inp.toLocaleString() }))
@@ -658,6 +662,12 @@ export function CostChip({ usage }: { usage: TurnUsage }) {
   return (
     <div className="msg-cost-chip">
       {parts.join(' • ')} • {cost}
+      {planIncluded && (
+        <span className="msg-cost-chip__basis" title={t('chat.cost.planIncludedFull')}>
+          {' • '}
+          {t('chat.cost.planIncluded')}
+        </span>
+      )}
       {modelLabel && <span className="msg-cost-chip__model"> • {modelLabel}</span>}
     </div>
   )

@@ -2019,6 +2019,13 @@
     opacity: 0.9;
   }
 
+  /* Plan-included turns show list-price usage value, never a cash charge — say so on
+     the chip itself (Claude Code / Codex / OpenCode Go). */
+  .msg-cost-chip__basis {
+    color: var(--faint);
+    font-style: italic;
+  }
+
   /* Running session-cost chip in the chat toolbar */
   .chat-session-cost {
     font-size: 10px;
@@ -2029,6 +2036,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 90px;
+  }
+
+  .chat-session-cost.has-plan {
+    max-width: 240px;
+  }
+
+  .chat-session-cost__plan {
+    font-style: italic;
   }
 
   /* ── Message footer (timestamp / copy / restore) ── */

@@ -110,7 +110,7 @@
   "settings.aiUsage.window": "Cost window",
   "settings.aiUsage.windowCurrent": "Cost window: {window}",
   "settings.aiUsage.title": "AI spend",
-  "settings.aiUsage.sub": "Metered per turn across every surface that calls a model",
+  "settings.aiUsage.sub": "Recorded AI usage value per turn across every surface that calls a model — includes plan-included usage at list price",
   "settings.aiUsage.totalSpend": "Total spend",
   "settings.aiUsage.turnsLabel": "Turns",
   "settings.aiUsage.tokensIn": "Tokens in",
@@ -1270,5 +1270,8 @@
   "settings.shell.searchLabel": "Search settings",
   "settings.shell.clearSearch": "Clear search",
   "settings.shell.noHits": "No matching settings",
-  "settings.shell.yourProfile": "Your profile"
+  "settings.shell.yourProfile": "Your profile",
+  "settings.aiUsage.totalValue": "Total AI usage value",
+  "settings.aiUsage.planIncludedNote": "Includes {amount} for plan-included usage at list-price value — not an actual cash charge.",
+  "settings.aiUsage.planIncludedTag": "plan-included at list price"
 }

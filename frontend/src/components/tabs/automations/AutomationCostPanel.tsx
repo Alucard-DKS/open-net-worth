@@ -19,6 +19,9 @@ export function AutomationCostPanel({
   const month = sum(monthRuns.map((run) => run.cost_usd!))
   const last = recordedRuns[0]?.cost_usd ?? null
   const hasData = perRun != null || month != null || last != null
+  // A run on a subscription plan (Claude Code / Codex / OpenCode Go) records its usage's
+  // list-price value; these aggregate figures therefore include non-cash value.
+  const planIncluded = recordedRuns.some((run) => run.stats?.cost_basis === 'plan_included')
   const chronological = [...recordedRuns].reverse()
   const max = Math.max(...chronological.map((run) => run.cost_usd ?? 0), 0.001)
   const averageInput = averageNumber(runs.map((run) => run.input_tokens))
@@ -67,6 +70,7 @@ export function AutomationCostPanel({
               }
             />
           </div>
+          {planIncluded && <p className="a3-muted">{t('automations.cost.planNote')}</p>}
           {chronological.length > 1 && (
             <div className="a3-cost-bars-wrap">
               <div className="a3-bars" data-dense={chronological.length > 24 || undefined}>

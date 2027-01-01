@@ -286,8 +286,8 @@ def test_legacy_migration_unknown_url_buckets_to_custom_and_resolves():
 #
 # Locks the catalog to its supported keys: the four originals (anthropic, openai,
 # gemini, ollama) plus the added OpenAI-compatible presets (xai, glm, openrouter,
-# litellm), the generic custom row, the two local coding-CLI transports
-# (claude_cli, codex_cli) and Open Net Worth AI (onw_ai) — and nothing else.
+# opencode_go, litellm), the generic custom row, the local coding-CLI transports
+# (claude_cli, codex_cli, antigravity_cli) and Open Net Worth AI (onw_ai) — and nothing else.
 
 
 def test_catalog_has_expected_provider_keys():
@@ -306,6 +306,7 @@ def test_catalog_has_expected_provider_keys():
         "ollama",
         "onw_ai",
         "openai",
+        "opencode_go",
         "openrouter",
         "xai",
     ], f"PROVIDER_CATALOG keys changed unexpectedly; got {keys}"

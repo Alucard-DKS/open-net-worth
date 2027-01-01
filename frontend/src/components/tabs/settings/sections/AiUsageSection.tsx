@@ -19,6 +19,8 @@ interface Totals {
   cache_read_tokens: number
   output_tokens: number
   cost_usd: number
+  /** Of cost_usd: list-price value of plan-included usage (Claude Code / Codex / OpenCode Go). */
+  plan_included_usd?: number
 }
 
 interface CostRecord {
@@ -224,6 +226,7 @@ export function AiUsageSection(props: SectionProps) {
   })
   const summary = cost.data
   const totalCost = summary?.total.cost_usd ?? 0
+  const planIncludedUsd = summary?.total.plan_included_usd ?? 0
   const windowDays =
     window === 'today' || window === 'yesterday'
       ? 1
@@ -307,7 +310,11 @@ export function AiUsageSection(props: SectionProps) {
       <Panel title={t('settings.aiUsage.title')} sub={t('settings.aiUsage.sub')}>
         <div className="rd-stats rd-cost-stats">
           <div className="rd-stat">
-            <span className="rd-stat-lbl">{t('settings.aiUsage.totalSpend')}</span>
+            <span className="rd-stat-lbl">
+              {t(
+                planIncludedUsd > 0 ? 'settings.aiUsage.totalValue' : 'settings.aiUsage.totalSpend',
+              )}
+            </span>
             <span className="rd-stat-val">{costCny(totalCost)}</span>
           </div>
           <div className="rd-stat">
@@ -327,43 +334,50 @@ export function AiUsageSection(props: SectionProps) {
             <span className="rd-stat-val">{tok(summary?.total.cache_read_tokens ?? 0)}</span>
           </div>
         </div>
+        {planIncludedUsd > 0 && (
+          <p className="rd-help" style={{ margin: '6px 0 0' }} data-testid="plan-included-note">
+            {t('settings.aiUsage.planIncludedNote', { amount: costCny(planIncludedUsd) })}
+          </p>
+        )}
         {summary ? <CostTrendChart summary={summary} window={window} /> : null}
-        {BREAKDOWNS.map(
-          ({ id, headingKey }) =>
-            [
-              id,
-              headingKey,
-              bars(
-                id === 'surface'
-                  ? summary?.by_surface
-                  : id === 'provider'
-                    ? summary?.by_provider
-                    : summary?.by_model,
-              ),
-            ] as const,
-        ).map(([id, headingKey, list]) => (
-          <div className="rd-bars" key={id}>
-            <div className="rd-bars-lbl">{t(headingKey)}</div>
-            {list.length ? (
-              list.map(([label, value, turns]) => (
-                <div className="rd-bar" key={label}>
-                  <span className={'rd-bar-k' + (id === 'model' ? ' rd-mono' : '')}>{label}</span>
-                  <span className="rd-bar-track">
-                    <span
-                      style={{ width: (totalCost ? (value / totalCost) * 100 : 0) + '%' }}
-                    ></span>
-                  </span>
-                  <span className="rd-bar-v">
-                    {costCny(value)}
-                    <em>{t('settings.aiUsage.turns', { count: turns })}</em>
-                  </span>
-                </div>
-              ))
-            ) : (
-              <span className="rd-help">{t('settings.aiUsage.empty')}</span>
-            )}
-          </div>
-        ))}
+        {BREAKDOWNS.map(({ id, headingKey }) => {
+          const totalsMap =
+            id === 'surface'
+              ? summary?.by_surface
+              : id === 'provider'
+                ? summary?.by_provider
+                : summary?.by_model
+          const list = bars(totalsMap)
+          return (
+            <div className="rd-bars" key={id}>
+              <div className="rd-bars-lbl">{t(headingKey)}</div>
+              {list.length ? (
+                list.map(([label, value, turns]) => {
+                  const planIncluded = (totalsMap?.[label]?.plan_included_usd ?? 0) > 0
+                  return (
+                    <div className="rd-bar" key={label}>
+                      <span className={'rd-bar-k' + (id === 'model' ? ' rd-mono' : '')}>
+                        {label}
+                        {planIncluded ? ` · ${t('settings.aiUsage.planIncludedTag')}` : ''}
+                      </span>
+                      <span className="rd-bar-track">
+                        <span
+                          style={{ width: (totalCost ? (value / totalCost) * 100 : 0) + '%' }}
+                        ></span>
+                      </span>
+                      <span className="rd-bar-v">
+                        {costCny(value)}
+                        <em>{t('settings.aiUsage.turns', { count: turns })}</em>
+                      </span>
+                    </div>
+                  )
+                })
+              ) : (
+                <span className="rd-help">{t('settings.aiUsage.empty')}</span>
+              )}
+            </div>
+          )
+        })}
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 160 }}>
             <div style={{ fontSize: 'var(--text-2xs, 12.5px)', fontWeight: 600 }}>

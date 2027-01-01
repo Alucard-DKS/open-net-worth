@@ -110,7 +110,7 @@
   "settings.aiUsage.window": "费用时间段",
   "settings.aiUsage.windowCurrent": "费用时间段：{window}",
   "settings.aiUsage.title": "AI 支出",
-  "settings.aiUsage.sub": "按轮次计量所有调用模型的入口",
+  "settings.aiUsage.sub": "各功能调用模型的逐轮用量记录价值——含套餐内按目录价折算的部分",
   "settings.aiUsage.totalSpend": "总支出",
   "settings.aiUsage.turnsLabel": "轮次",
   "settings.aiUsage.tokensIn": "输入 Token",
@@ -1270,5 +1270,8 @@
   "settings.shell.searchLabel": "搜索设置",
   "settings.shell.clearSearch": "清除搜索",
   "settings.shell.noHits": "没有匹配的设置",
-  "settings.shell.yourProfile": "你的个人资料"
+  "settings.shell.yourProfile": "你的个人资料",
+  "settings.aiUsage.totalValue": "AI 用量价值合计",
+  "settings.aiUsage.planIncludedNote": "其中 {amount} 为套餐内用量按目录价折算的价值，不是实际现金支出。",
+  "settings.aiUsage.planIncludedTag": "套餐内按目录价折算"
 }

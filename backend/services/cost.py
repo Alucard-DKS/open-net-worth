@@ -304,6 +304,10 @@ def _empty_totals() -> dict:
         "cache_read_tokens": 0,
         "output_tokens": 0,
         "cost_usd": 0.0,
+        # Of cost_usd, the part recorded at list price for usage a plan already covers
+        # (cost_basis="plan_included": Claude Code / Codex / OpenCode Go subscriptions).
+        # It is usage VALUE, not cash charged — the UI labels it as such.
+        "plan_included_usd": 0.0,
     }
 
 
@@ -314,6 +318,8 @@ def _add(acc: dict, r: dict) -> None:
     acc["cache_read_tokens"] += r.get("cache_read_tokens", 0)
     acc["output_tokens"] += r.get("output_tokens", 0)
     acc["cost_usd"] += r.get("cost_usd", 0.0)
+    if r.get("cost_basis") == "plan_included":
+        acc["plan_included_usd"] += r.get("cost_usd", 0.0)
 
 
 def _add_agg(acc: dict, agg: dict) -> None:
@@ -324,6 +330,7 @@ def _add_agg(acc: dict, agg: dict) -> None:
     acc["cache_read_tokens"] += agg.get("cache_read_tokens", 0)
     acc["output_tokens"] += agg.get("output_tokens", 0)
     acc["cost_usd"] += agg.get("cost_usd", 0.0)
+    acc["plan_included_usd"] += agg.get("plan_included_usd", 0.0)
 
 
 def _load_records() -> list[dict]:
@@ -437,6 +444,8 @@ def cost_summary(
 
     Returns a dict with:
         total                 — AI-model totals across all filtered records
+                                (cost_usd includes plan_included_usd, the list-price value
+                                of usage a subscription covers — not cash spent)
         by_model              — {model: totals}; AI models only (see by_search_fetch)
         by_provider           — {provider label: totals}; AI providers only
         by_search_fetch       — {search-provider label: totals}; asset_brief.py's non-LLM

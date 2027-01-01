@@ -107,6 +107,9 @@ class CostLogDailyStore(PayloadTableStore):
         exact aggregation the pre-migration ``_rollup_to_daily`` performed against a
         whole-dict file rewrite, now one row per bucket. Existing buckets accumulate;
         ``session_id`` is intentionally dropped (daily aggregates are summaries only).
+        ``plan_included_usd`` keeps the part of ``cost_usd`` that was a plan subscriber's
+        list-price usage value (``cost_basis="plan_included"``); older buckets without it
+        read as 0 — the basis of rows folded before this field existed is unrecoverable.
         One transaction: later records in the SAME call see earlier ones' updates to the
         same bucket, exactly like the original's single in-memory dict pass."""
         if not records:
@@ -130,6 +133,7 @@ class CostLogDailyStore(PayloadTableStore):
                         "cache_read_tokens": 0,
                         "output_tokens": 0,
                         "cost_usd": 0.0,
+                        "plan_included_usd": 0.0,
                     }
                 )
                 agg["turns"] += 1
@@ -138,6 +142,10 @@ class CostLogDailyStore(PayloadTableStore):
                 agg["cache_read_tokens"] += r.get("cache_read_tokens", 0)
                 agg["output_tokens"] += r.get("output_tokens", 0)
                 agg["cost_usd"] += r.get("cost_usd", 0.0)
+                if r.get("cost_basis") == "plan_included":
+                    agg["plan_included_usd"] = agg.get("plan_included_usd", 0.0) + r.get(
+                        "cost_usd", 0.0
+                    )
                 self._fire_hook(conn, [(key, existing)])
                 if existing is None:
                     seq = self._next_seq(conn)

@@ -110,7 +110,7 @@
   "settings.aiUsage.window": "Khoảng chi phí",
   "settings.aiUsage.windowCurrent": "Khoảng chi phí: {window}",
   "settings.aiUsage.title": "Chi phí AI",
-  "settings.aiUsage.sub": "Đo theo từng lượt trên mọi khu vực có gọi mô hình",
+  "settings.aiUsage.sub": "Giá trị sử dụng AI được ghi nhận mỗi lượt trên mọi màn hình gọi mô hình — gồm cả mức sử dụng trong gói tính theo giá niêm yết",
   "settings.aiUsage.totalSpend": "Tổng chi phí",
   "settings.aiUsage.turnsLabel": "Lượt",
   "settings.aiUsage.tokensIn": "Token vào",
@@ -1270,5 +1270,8 @@
   "settings.shell.searchLabel": "Tìm trong cài đặt",
   "settings.shell.clearSearch": "Xóa tìm kiếm",
   "settings.shell.noHits": "Không có cài đặt phù hợp",
-  "settings.shell.yourProfile": "Hồ sơ của bạn"
+  "settings.shell.yourProfile": "Hồ sơ của bạn",
+  "settings.aiUsage.totalValue": "Tổng giá trị sử dụng AI",
+  "settings.aiUsage.planIncludedNote": "Bao gồm {amount} cho mức sử dụng trong gói tính theo giá niêm yết — không phải khoản tiền mặt thực trả.",
+  "settings.aiUsage.planIncludedTag": "trong gói, theo giá niêm yết"
 }

@@ -6,7 +6,7 @@ order: 60
 audience: [user]
 status: stable
 related: [getting-started/connecting-an-ai-provider, lucius/memory, lucius/automations]
-keywords: [model, provider, cost, api key, effort, task models, preferred models, turn time limit, spend, subscription, claude code, codex]
+keywords: [model, provider, cost, api key, effort, task models, preferred models, turn time limit, spend, subscription, claude code, codex, opencode go]
 ---
 
 # Models and cost control
@@ -33,7 +33,7 @@ Step-by-step instructions for each provider, and where to get a key, are in [Con
 provider](../getting-started/connecting-an-ai-provider.md).
 
 The providers you can add: **Anthropic**, **OpenAI**, **Google Gemini**, **xAI (Grok)**, **Zhipu
-(GLM)**, **OpenRouter**, **Ollama (local)**, **LiteLLM Proxy (local)**, **Custom
+(GLM)**, **OpenRouter**, **OpenCode Go**, **Ollama (local)**, **LiteLLM Proxy (local)**, **Custom
 (OpenAI-compatible)** for any other endpoint that speaks the OpenAI API, and the **Claude Code
 CLI**, **Codex CLI** and **Antigravity CLI** programs if they're installed on this computer.
 
@@ -124,15 +124,20 @@ last few exchanges are always kept word for word.
 
 - **Per reply:** under each reply, the tokens, price and model that answered. Turn it off with
   **Settings → Chat → Show cost per turn** — hiding it changes nothing about what's
-  spent or recorded.
-- **Per conversation:** the running total next to the model name in the message box.
+  spent or recorded. A reply covered by a subscription plan is marked **plan-included**: the
+  figure is the list-price value of the usage, not cash charged.
+- **Per conversation:** the running total next to the model name in the message box, marked
+  when it includes plan-included usage.
 - **Per Automation:** its **Cost & usage** section; sort the Automations list by **Cost this
   month**.
 - **Everything:** **Settings → Cost & Performance**. Pick a **Period** (**Today**,
   **Yesterday**, **7 days**, **30 days**, **All time**) to see **AI spend** — total, turns,
   tokens and cache hits, broken down **By surface**, **By provider** and **By model**, a cost
   trend (for **Today**, up to the current hour), and a **Projected** monthly estimate at that
-  period's rate. **permissions** is the Auto judge that rules on tools set to Ask; **intel**
+  period's rate. When the window includes plan-included usage, the total is labelled **Total
+  AI usage value** and a note gives the part that is list-price value for usage a plan covers
+  — not an actual cash charge; breakdown rows carrying such usage say so too. **permissions**
+  is the Auto judge that rules on tools set to Ask; **intel**
   includes price-move notes, the watch reader, alert delivery and the Analysis tab's
   write-ups. Below it, **Search &
   fetch** shows estimated charges from web-search providers, and **Model performance** shows
@@ -162,11 +167,18 @@ off-peak half price: weekdays **09:00–12:00** and **14:00–18:00 Beijing time
 other times and weekends are off-peak. DeepSeek's statutory-holiday exceptions are not modelled,
 and a different endpoint (a proxy or aggregator) is not given DeepSeek's time-of-day discount.
 With the Claude Code CLI on a Claude plan, the figure is what that usage would cost at list
-price — your plan covers it, and its usage limits apply instead of a bill. Each reply counts only
-its own usage. Before 2026-11-18 a long Claude Code CLI conversation could show a figure several
-times too high, because each reply also re-counted the earlier ones. Those older records are not
-corrected, and existing cost records keep the estimate stored at the time in US dollars, shown
-in yuan at the same fixed conversion.
+price — your plan covers it, and its usage limits apply instead of a bill. **OpenCode Go** works
+the same way: a call inside the Go allowance costs nothing on your balance, so the recorded
+figure is Go's own list-price value of that usage (`usage.opencode.list_cost`, including peak
+and long-context pricing), stamped plan-included together with Go's `billing_source` and the
+amount it counted against your allowance. Usage charged to a workspace balance after the
+allowance is spent stays a normal metered charge; free models are not labelled plan-included.
+The spend page's note and the per-provider breakdown distinguish the list-price value from cash
+spent. Each reply counts only its own usage. Before 2026-11-18 a long Claude Code CLI
+conversation could show a figure several times too high, because each reply also re-counted the
+earlier ones. Those older records are not corrected, and existing cost records keep the
+estimate stored at the time in US dollars, shown in yuan at the same fixed conversion. Go
+records written before this fix kept the `0` from `usage.cost`; they are not rewritten.
 
 **Claude Code CLI keeps its cache when Lucius loads a tool.** Lucius starts a chat with its
 most-used tools and loads others when it needs them. With the Claude Code CLI, the new tool is

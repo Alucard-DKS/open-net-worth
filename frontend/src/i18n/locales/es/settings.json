@@ -110,7 +110,7 @@
   "settings.aiUsage.window": "Ventana de coste",
   "settings.aiUsage.windowCurrent": "Ventana de coste: {window}",
   "settings.aiUsage.title": "Gasto en IA",
-  "settings.aiUsage.sub": "Medido por turno en cada superficie que llama a un modelo",
+  "settings.aiUsage.sub": "Valor registrado del uso de IA por turno en todas las superficies que llaman a un modelo; incluye el uso incluido en el plan a precio de lista",
   "settings.aiUsage.totalSpend": "Gasto total",
   "settings.aiUsage.turnsLabel": "Turnos",
   "settings.aiUsage.tokensIn": "Tokens de entrada",
@@ -1270,5 +1270,8 @@
   "settings.shell.searchLabel": "Buscar ajustes",
   "settings.shell.clearSearch": "Borrar búsqueda",
   "settings.shell.noHits": "No hay ajustes que coincidan",
-  "settings.shell.yourProfile": "Tu perfil"
+  "settings.shell.yourProfile": "Tu perfil",
+  "settings.aiUsage.totalValue": "Valor total de uso de IA",
+  "settings.aiUsage.planIncludedNote": "Incluye {amount} por uso incluido en el plan a precio de lista: no es un cargo real en efectivo.",
+  "settings.aiUsage.planIncludedTag": "incluido en el plan (precio de lista)"
 }

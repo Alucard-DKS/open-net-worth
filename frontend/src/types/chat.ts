@@ -603,6 +603,13 @@ export interface TurnUsage {
   model?: string
   /** False when no price is known for the model — its $0 means unmeasured, not free. */
   price_known?: boolean
+  /** "plan_included": cost_usd is the list-price value of usage a subscription plan
+   *  already covers (Claude Code / Codex / OpenCode Go) — not cash charged. */
+  cost_basis?: string | null
+  /** Provider's own coverage source when reported (OpenCode Go: "go", "balance", "free"). */
+  billing_source?: string | null
+  /** How much plan allowance this turn consumed (OpenCode Go), when reported. */
+  allowance_usd?: number | null
 }
 
 export interface CheckpointFileChange {

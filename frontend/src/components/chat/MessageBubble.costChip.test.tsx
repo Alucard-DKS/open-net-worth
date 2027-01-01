@@ -59,3 +59,20 @@ describe('CostChip never flashes on a guess', () => {
     expect(container.innerHTML).toBe('')
   })
 })
+
+describe('CostChip plan-included usage', () => {
+  it('labels a plan-covered figure as list-price usage value, not cash', async () => {
+    vi.spyOn(prefs, 'useChatCostVisible').mockReturnValue({ visible: true, loaded: true })
+    render(<CostChip usage={{ ...USAGE, cost_basis: 'plan_included' }} />)
+    const label = await screen.findByText(/plan-included usage/)
+    expect(label.textContent).toContain('list-price value, not cash')
+    expect(label.getAttribute('title')).toContain('not an actual cash charge')
+  })
+
+  it('does not add the plan-included label to a metered turn', async () => {
+    vi.spyOn(prefs, 'useChatCostVisible').mockReturnValue({ visible: true, loaded: true })
+    render(<CostChip usage={USAGE} />)
+    await waitFor(() => expect(screen.getByText(/¥1\.747/)).toBeTruthy())
+    expect(screen.queryByText(/plan-included usage/)).toBeNull()
+  })
+})

@@ -65,6 +65,11 @@ import logging
 from typing import AsyncGenerator, List, Optional
 
 from backend.core import onw_ai
+from backend.core.opencode_go import (
+    is_opencode_go_endpoint,
+    opencode_go_session_id,
+    opencode_go_user_agent,
+)
 from backend.services import onw_ai as onw_ai_credit
 
 from .base import AIProvider, log_text_cap
@@ -91,6 +96,7 @@ class OpenAIProvider(AIProvider):
         self._is_openrouter = "openrouter.ai" in self.base_url.lower()
         self._is_openai = "api.openai.com" in self.base_url.lower()
         self._is_xai = "api.x.ai" in self.base_url.lower()
+        self._is_opencode_go = is_opencode_go_endpoint(self.base_url)
         # Whatever Private Cloud asks every call to its own endpoint to carry; never interpreted.
         self._request_extras = onw_ai.request_extras_for(self.base_url)
         self._onw_ai = onw_ai.endpoint_kind(self.base_url) is not None
@@ -122,7 +128,22 @@ class OpenAIProvider(AIProvider):
                 "HTTP-Referer": "https://github.com/open-net-worth",
                 "X-Title": "Open Net Worth",
             }
+        if self._is_opencode_go:
+            return {"User-Agent": opencode_go_user_agent()}
         return None
+
+    def _request_headers(self) -> dict:
+        """Per-request OpenCode Go session header, read from the active chat context.
+
+        Read on every request (not frozen into the client) so a reused provider instance
+        still follows the conversation that is actually running. Other endpoints get {} —
+        no OpenCode header ever reaches them.
+        """
+        if not self._is_opencode_go:
+            return {}
+        from backend.core.chat_session import get_session_id
+
+        return {"x-opencode-session": opencode_go_session_id(get_session_id())}
 
     def _usage_request_extras(self) -> dict:
         """Extra create() kwargs to opt into provider-reported cost accounting.
@@ -318,24 +339,68 @@ class OpenAIProvider(AIProvider):
 
     @staticmethod
     def _reported_cost(usage) -> Optional[float]:
-        """Actual cost (USD) the endpoint reported in its usage block, if any.
+        """The recorded cost (USD) this usage block reports, if any.
 
         OpenRouter returns ``usage.cost`` (credits == USD) when usage accounting is
         requested. Trusted over the table estimate — it reflects the real upstream
         model + price, which a prefix table cannot for an aggregator. Returns None
         when the field is absent or unparseable so the caller falls back to the
-        estimate.
+        estimate. OpenCode Go is normalized by ``_usage_cost_details`` (list-price value
+        for plan-covered calls), so this still returns the figure to record.
         """
-        if usage is None:
-            return None
-        raw = getattr(usage, "cost", None)
-        if raw is None:
-            return None
+        return OpenAIProvider._usage_cost_details(usage).get("cost_usd")
+
+    @staticmethod
+    def _nonneg_number(raw) -> Optional[float]:
         try:
+            if raw is None or isinstance(raw, bool):
+                return None
             val = float(raw)
         except (TypeError, ValueError):
             return None
         return val if val >= 0 else None
+
+    @staticmethod
+    def _usage_cost_details(usage) -> dict:
+        """Normalize one usage block into what the cost record and the UI need.
+
+        Keys: ``cost_usd`` (what to record), ``cost_basis``, ``billing_source``,
+        ``allowance_usd``. Absent inputs give None; the caller only writes present values.
+
+        - Every other endpoint: ``usage.cost`` as before.
+        - OpenCode Go: ``usage.cost`` is only what was charged to the balance — ``0``
+          inside the subscription allowance. ``usage.opencode.list_cost`` is the
+          list-price VALUE of the tokens consumed. A Go-plan-covered call
+          (``billing_source`` "go"/"go-plus") is recorded at that value, stamped
+          ``cost_basis="plan_included"`` — the same meaning as a Claude Code plan login:
+          a list-price figure for usage the plan covers, not a cash charge. An
+          overage/balance call stays metered at ``usage.cost``. ``billing_source`` and
+          ``allowance`` are always kept when Go reports them.
+        """
+        recorded = OpenAIProvider._nonneg_number(getattr(usage, "cost", None)) if usage else None
+        opencode = getattr(usage, "opencode", None) if usage is not None else None
+        source = ""
+        allowance = None
+        list_cost = None
+        if isinstance(opencode, dict):
+            raw_source = opencode.get("billing_source")
+            source = raw_source.strip() if isinstance(raw_source, str) else ""
+            allowance = OpenAIProvider._nonneg_number(opencode.get("allowance"))
+            list_cost = OpenAIProvider._nonneg_number(opencode.get("list_cost"))
+        plan_covered = source == "go" or source.startswith("go-")
+        if plan_covered and list_cost is not None:
+            return {
+                "cost_usd": list_cost,
+                "cost_basis": "plan_included",
+                "billing_source": source,
+                "allowance_usd": allowance,
+            }
+        return {
+            "cost_usd": recorded,
+            "cost_basis": None,
+            "billing_source": source or None,
+            "allowance_usd": allowance,
+        }
 
     @staticmethod
     def _tools_to_openai(tools: List[dict]) -> list[dict]:
@@ -540,13 +605,19 @@ class OpenAIProvider(AIProvider):
         input_tokens = 0
         output_tokens = 0
         cached_tokens = 0  # prompt_tokens_details.cached_tokens if present
-        reported_cost: Optional[float] = None  # usage.cost when the endpoint reports it
+        reported_cost: Optional[float] = None  # recorded cost when the endpoint reports it
+        reported_basis: Optional[str] = None
+        reported_billing_source: Optional[str] = None
+        reported_allowance: Optional[float] = None
 
         # Request a trailing usage chunk.  Not all OpenAI-compatible endpoints
         # honour this option (Ollama/LM Studio may ignore it silently), but it is
         # harmless to send — endpoints that do support it return the final usage
         # in a chunk whose choices list is empty.
         kwargs["stream_options"] = {"include_usage": True}
+        headers = self._request_headers()
+        if headers:
+            kwargs["extra_headers"] = headers
         # ONE merged extra_body: OpenRouter cost accounting + the turn's reasoning
         # effort (sent via the body so it works on any SDK version). Both helpers
         # return {} where the endpoint doesn't support the field.
@@ -628,6 +699,9 @@ class OpenAIProvider(AIProvider):
             served_by: Optional[str] = None
             a_input = a_output = a_cached = 0
             a_cost: Optional[float] = None
+            a_basis: Optional[str] = None
+            a_billing_source: Optional[str] = None
+            a_allowance: Optional[float] = None
             # On a client disconnect, assistant.run aclose()s this generator → GeneratorExit
             # is raised at the yield below. Explicitly CLOSE the upstream stream on any early
             # exit (disconnect / cancel / stream error) so token generation — and billing —
@@ -651,9 +725,15 @@ class OpenAIProvider(AIProvider):
                         a_input = chunk.usage.prompt_tokens or 0
                         a_output = chunk.usage.completion_tokens or 0
                         a_cached = self._extract_cached_tokens(chunk.usage)
-                        rc = self._reported_cost(chunk.usage)
-                        if rc is not None:
-                            a_cost = rc
+                        details = self._usage_cost_details(chunk.usage)
+                        if details.get("cost_usd") is not None:
+                            a_cost = details["cost_usd"]
+                        if details.get("cost_basis"):
+                            a_basis = details["cost_basis"]
+                        if details.get("billing_source"):
+                            a_billing_source = details["billing_source"]
+                        if details.get("allowance_usd") is not None:
+                            a_allowance = (a_allowance or 0.0) + details["allowance_usd"]
                     # Gemini and some providers send keepalive / usage-only chunks with no
                     # choices field (or an empty list).
                     choices = chunk.choices or []
@@ -723,6 +803,12 @@ class OpenAIProvider(AIProvider):
             cached_tokens += a_cached
             if a_cost is not None:
                 reported_cost = (reported_cost or 0.0) + a_cost
+            if a_basis:
+                reported_basis = a_basis
+            if a_billing_source:
+                reported_billing_source = a_billing_source
+            if a_allowance is not None:
+                reported_allowance = (reported_allowance or 0.0) + a_allowance
 
             swallowed = (
                 not delivered
@@ -781,7 +867,7 @@ class OpenAIProvider(AIProvider):
         # source="chat" with an empty session_id — inflating the log and the
         # "Chat" surface. anthropic_provider.stream_chat is single-writer too;
         # the non-streaming complete() path below is a separate llm_seam writer.
-        yield {
+        usage_event = {
             "type": "usage",
             "input_tokens": input_tokens,
             "cache_creation_tokens": 0,
@@ -795,6 +881,15 @@ class OpenAIProvider(AIProvider):
             "ttft_ms": _ttft_ms,
             "duration_ms": (_time.monotonic() - _t0) * 1000.0,
         }
+        # Only present on an endpoint that reports them (OpenCode Go): what the figure
+        # means (plan-included list-price value, not cash) and the plan coverage facts.
+        if reported_basis:
+            usage_event["cost_basis"] = reported_basis
+        if reported_billing_source:
+            usage_event["billing_source"] = reported_billing_source
+        if reported_allowance is not None:
+            usage_event["allowance_usd"] = reported_allowance
+        yield usage_event
 
         complete_tool_calls = bool(tool_acc)
         for slot in tool_acc.values():
@@ -855,6 +950,9 @@ class OpenAIProvider(AIProvider):
         if effort:
             extra_body.update(self._reasoning_body_fields(model, effort))
         kwargs: dict = dict(model=model, messages=oai_messages, max_tokens=max_tokens)
+        headers = self._request_headers()
+        if headers:
+            kwargs["extra_headers"] = headers
         if response_format is not None:
             kwargs["response_format"] = response_format
         extra_body = onw_ai.deep_merge(extra_body, self._request_extras)
@@ -863,6 +961,8 @@ class OpenAIProvider(AIProvider):
 
         async def _create(rf: dict | None, xb: dict) -> object:
             kw: dict = dict(model=model, messages=oai_messages, max_tokens=max_tokens)
+            if headers:
+                kw["extra_headers"] = headers
             if rf is not None:
                 kw["response_format"] = rf
             if xb:
@@ -902,8 +1002,9 @@ class OpenAIProvider(AIProvider):
         out_tok = getattr(resp.usage, "completion_tokens", 0) or 0
         cached_tok = self._extract_cached_tokens(resp.usage if resp.usage else None)
 
-        # Trust a provider-reported cost (OpenRouter) over the table estimate.
-        reported = self._reported_cost(resp.usage if resp.usage else None)
+        # Trust a provider-reported cost (OpenRouter / OpenCode Go) over the table estimate.
+        cost_details = self._usage_cost_details(resp.usage if resp.usage else None)
+        reported = cost_details.get("cost_usd")
         cost = (
             reported
             if reported is not None
@@ -955,6 +1056,9 @@ class OpenAIProvider(AIProvider):
             0,
             cached_tok,
             cost_usd=cost,
+            cost_basis=cost_details.get("cost_basis"),
+            billing_source=cost_details.get("billing_source"),
+            allowance_usd=cost_details.get("allowance_usd"),
             provider=provider_label_for("openai_compatible", self.base_url),
         )
         return message_content
@@ -988,6 +1092,9 @@ class OpenAIProvider(AIProvider):
             stream=True,
             stream_options={"include_usage": True},
         )
+        headers = self._request_headers()
+        if headers:
+            kwargs["extra_headers"] = headers
         extra_body = onw_ai.deep_merge(extra_body, self._request_extras)
         if extra_body:
             kwargs["extra_body"] = extra_body
@@ -997,13 +1104,20 @@ class OpenAIProvider(AIProvider):
         out_tok = 0
         cached_tok = 0
         reported_cost: float | None = None
+        cost_basis: str | None = None
+        billing_source: str | None = None
+        allowance_usd: float | None = None
         async for chunk in stream:
             usage = getattr(chunk, "usage", None)
             if usage is not None:
                 in_tok = getattr(usage, "prompt_tokens", 0) or 0
                 out_tok = getattr(usage, "completion_tokens", 0) or 0
                 cached_tok = self._extract_cached_tokens(usage)
-                reported_cost = self._reported_cost(usage)
+                details = self._usage_cost_details(usage)
+                reported_cost = details.get("cost_usd")
+                cost_basis = details.get("cost_basis")
+                billing_source = details.get("billing_source")
+                allowance_usd = details.get("allowance_usd")
             for choice in chunk.choices:
                 text = getattr(choice.delta, "content", None)
                 if text:
@@ -1035,5 +1149,8 @@ class OpenAIProvider(AIProvider):
             0,
             cached_tok,
             cost_usd=cost,
+            cost_basis=cost_basis,
+            billing_source=billing_source,
+            allowance_usd=allowance_usd,
             provider=provider_label_for("openai_compatible", self.base_url),
         )

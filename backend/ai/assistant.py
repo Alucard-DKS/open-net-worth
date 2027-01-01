@@ -1939,6 +1939,11 @@ def _usage_from_cost_row(row: dict) -> dict:
         "output_tokens": row.get("output_tokens", 0),
         "cost_usd": row.get("cost_usd", 0.0),
         "model": row.get("model"),
+        # What the figure means after a reload: plan-included rows carry list-price value,
+        # not cash, plus the provider's coverage facts when it reported them (OpenCode Go).
+        "cost_basis": row.get("cost_basis"),
+        "billing_source": row.get("billing_source"),
+        "allowance_usd": row.get("allowance_usd"),
     }
 
 
@@ -3417,6 +3422,8 @@ def _record_cost(
     provider: str | None = None,
     peak_prompt_tokens: int | None = None,
     context_window: int | None = None,
+    billing_source: str | None = None,
+    allowance_usd: float | None = None,
 ) -> None:
     from backend.ai.cost_tracker import record
     from backend.core.cost_context import get_cost_surface
@@ -3439,6 +3446,8 @@ def _record_cost(
         provider=provider,
         peak_prompt_tokens=peak_prompt_tokens,
         context_window=context_window,
+        billing_source=billing_source,
+        allowance_usd=allowance_usd,
     )
 
 
@@ -4609,6 +4618,10 @@ async def _run_turn(
         # estimate for usage already covered by the plan); absent everywhere else, which
         # is the pre-existing "metered" reading.
         turn_cost_basis: str | None = None
+        # Provider-reported plan coverage (OpenCode Go): which plan paid and how much
+        # allowance the turn's list-price value consumed. None when not reported.
+        turn_billing_source: str | None = None
+        turn_allowance_usd: float | None = None
 
         # Domains mutated by tools that EXECUTED this turn → one deduped data_changed
         # SSE before turn_done so the frontend refetches (registry-tagged, never a
@@ -4831,6 +4844,11 @@ async def _run_turn(
                         turn_cost_reported_rounds += 1
                     if event.get("cost_basis"):
                         turn_cost_basis = event["cost_basis"]
+                    if event.get("billing_source"):
+                        turn_billing_source = event["billing_source"]
+                    allowance = event.get("allowance_usd")
+                    if isinstance(allowance, (int, float)) and not isinstance(allowance, bool):
+                        turn_allowance_usd = (turn_allowance_usd or 0.0) + float(allowance)
                     # Accumulated — emitted once per user turn via turn_done
                     _record_model_telemetry(event)
                     # ...and forwarded as a running total so the working indicator can show
@@ -5483,6 +5501,8 @@ async def _run_turn(
                                 turn_output_tokens,
                                 cost_usd=turn_cost_usd,
                                 cost_basis=turn_cost_basis,
+                                billing_source=turn_billing_source,
+                                allowance_usd=turn_allowance_usd,
                                 turn_index=history_snapshot_len,
                                 provider=_turn_provider_label,
                                 peak_prompt_tokens=turn_peak_prompt_tokens or None,
@@ -5510,6 +5530,8 @@ async def _run_turn(
                                     # this stamp is worse than omitting the number: a run then
                                     # showed "$9.73" as if it were money (owner, 2026-08-11).
                                     "cost_basis": turn_cost_basis,
+                                    "billing_source": turn_billing_source,
+                                    "allowance_usd": turn_allowance_usd,
                                     "model": bare_model,
                                     # False when no price is known for the model: its $0 is
                                     # "unmeasured", not "free" (gpt-6 before the price map had it).
@@ -5627,6 +5649,8 @@ async def _run_turn(
                             turn_output_tokens,
                             cost_usd=turn_cost_usd,
                             cost_basis=turn_cost_basis,
+                            billing_source=turn_billing_source,
+                            allowance_usd=turn_allowance_usd,
                             turn_index=history_snapshot_len,
                             provider=_turn_provider_label,
                             peak_prompt_tokens=turn_peak_prompt_tokens or None,
@@ -5649,6 +5673,8 @@ async def _run_turn(
                                 "output_tokens": turn_output_tokens,
                                 "cost_usd": turn_cost_usd,
                                 "cost_basis": turn_cost_basis,  # see the twin site above
+                                "billing_source": turn_billing_source,
+                                "allowance_usd": turn_allowance_usd,
                                 "model": bare_model,
                                 "price_known": _turn_price_known(
                                     bare_model,

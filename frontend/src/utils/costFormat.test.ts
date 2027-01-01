@@ -10,6 +10,7 @@ import {
   sortByCost,
   totalTokens,
   sumSessionCost,
+  sumSessionPlanIncluded,
 } from './costFormat'
 import type { CostTotals } from './costFormat'
 
@@ -166,6 +167,23 @@ describe('sumSessionCost', () => {
       {}, // streaming assistant — usage not set yet
     ]
     expect(sumSessionCost(msgs)).toBeCloseTo(0.01)
+  })
+})
+
+describe('sumSessionPlanIncluded', () => {
+  it('sums only the list-price value of plan-included turns', () => {
+    const msgs = [
+      {},
+      { usage: { cost_usd: 0.01, cost_basis: 'plan_included' } },
+      { usage: { cost_usd: 0.02 } }, // metered / estimated
+      { usage: { cost_usd: 0.03, cost_basis: 'plan_included' } },
+    ]
+    expect(sumSessionPlanIncluded(msgs)).toBeCloseTo(0.04)
+    expect(sumSessionCost(msgs)).toBeCloseTo(0.06)
+  })
+
+  it('returns 0 when no turn is plan-included', () => {
+    expect(sumSessionPlanIncluded([{}, { usage: { cost_usd: 0.01 } }])).toBe(0)
   })
 })
 

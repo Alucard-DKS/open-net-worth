@@ -1325,6 +1325,11 @@ def _mark_running_steps(steps: list[dict], status: str) -> list[dict]:
 def _usage_fields(usage: dict[str, Any] | None) -> dict[str, Any]:
     if usage is None:
         return {}
+    stats = {key: usage[key] for key in ("model", "cost_basis") if key in usage}
+    # Plan-coverage facts (OpenCode Go): present only when the provider reported them.
+    for key in ("billing_source", "allowance_usd"):
+        if usage.get(key) is not None:
+            stats[key] = usage[key]
     return {
         "model": str(usage.get("model") or ""),
         "input_tokens": _optional_int(usage.get("input_tokens")),
@@ -1332,7 +1337,7 @@ def _usage_fields(usage: dict[str, Any] | None) -> dict[str, Any]:
         "cache_creation_tokens": _optional_int(usage.get("cache_creation_tokens")),
         "cache_read_tokens": _optional_int(usage.get("cache_read_tokens")),
         "cost_usd": _optional_float(usage.get("cost_usd")),
-        "stats": {key: usage[key] for key in ("model", "cost_basis") if key in usage},
+        "stats": stats,
     }
 
 

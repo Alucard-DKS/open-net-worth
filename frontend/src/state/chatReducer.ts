@@ -35,6 +35,10 @@ function mergeUsage(
   if (!next) return prev
   if (!prev) return next
   const add = (a?: number, b?: number) => (a ?? 0) + (b ?? 0)
+  const allowance =
+    prev.allowance_usd != null || next.allowance_usd != null
+      ? add(prev.allowance_usd ?? undefined, next.allowance_usd ?? undefined)
+      : null
   return {
     ...next,
     input_tokens: add(prev.input_tokens, next.input_tokens),
@@ -42,6 +46,11 @@ function mergeUsage(
     cache_read_tokens: add(prev.cache_read_tokens, next.cache_read_tokens),
     output_tokens: add(prev.output_tokens, next.output_tokens),
     cost_usd: add(prev.cost_usd, next.cost_usd),
+    // A resumed stream adds its own plan coverage facts; keep the earlier stamp when the
+    // continuation did not report one, so a plan-included turn never loses its label.
+    cost_basis: next.cost_basis ?? prev.cost_basis ?? null,
+    billing_source: next.billing_source ?? prev.billing_source ?? null,
+    allowance_usd: allowance,
   }
 }
 

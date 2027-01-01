@@ -303,3 +303,40 @@ describe('AiUsageSection — AI spend: no search/fetch activity', () => {
     expect(servicePanel?.textContent).toContain('No search or fetch calls in this window.')
   })
 })
+
+describe('AiUsageSection — plan-included usage is value, not cash', () => {
+  it('labels the total as usage value, explains the non-cash part, and tags the provider', async () => {
+    const plan = {
+      ...COST_SUMMARY,
+      total: { ...COST_SUMMARY.total, cost_usd: 0.1, plan_included_usd: 0.1 },
+      by_provider: {
+        'OpenCode Go': {
+          ...COST_SUMMARY.by_provider['Claude Code CLI'],
+          cost_usd: 0.1,
+          plan_included_usd: 0.1,
+        },
+      },
+      by_model: {
+        'deepseek-v4.1-flash': {
+          ...COST_SUMMARY.by_model.sonnet,
+          cost_usd: 0.1,
+          plan_included_usd: 0.1,
+        },
+      },
+    }
+    mockAuthFetch.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.startsWith('/api/cost/summary')) return json(plan)
+      return route(u)
+    })
+    render(<AiUsageSection toast={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText('Total AI usage value')).toBeTruthy())
+    const note = screen.getByTestId('plan-included-note').textContent ?? ''
+    expect(note).toContain('¥0.67')
+    expect(note).toContain('plan-included usage at list-price value')
+    expect(note).toContain('not an actual cash charge')
+    expect(screen.getByText('OpenCode Go · plan-included at list price')).toBeTruthy()
+    expect(screen.queryByText('Total spend')).toBeNull()
+  })
+})

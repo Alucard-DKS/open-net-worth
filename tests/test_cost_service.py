@@ -1915,3 +1915,74 @@ class TestGetCostSummaryToolShape:
         assert bs["chat"]["turns"] == 1
         assert bs["memory"]["turns"] == 1
         assert bs["agents"]["turns"] == 1
+
+
+class TestPlanIncludedCost:
+    """A subscription-covered call records list-price VALUE, not cash — kept separable."""
+
+    @staticmethod
+    def _plan_rec(**over) -> dict:
+        rec = _rec(model="deepseek-v4.1-flash", cost_usd=0.02)
+        rec.update(over)
+        rec.update(
+            {
+                "cost_basis": "plan_included",
+                "billing_source": "go",
+                "allowance_usd": 0.01,
+                "provider": "OpenCode Go",
+            }
+        )
+        return rec
+
+    def test_summary_separates_plan_included_value_from_metered_cost(self, cost_log):
+        metered = {**_rec(model="claude-sonnet-4-6", cost_usd=0.03), "provider": "Anthropic"}
+        cost_log([self._plan_rec(), metered])
+        result = cost_service.cost_summary(days=0)
+
+        assert result["total"]["cost_usd"] == pytest.approx(0.05)
+        assert result["total"]["plan_included_usd"] == pytest.approx(0.02)
+        assert result["by_provider"]["OpenCode Go"]["plan_included_usd"] == pytest.approx(0.02)
+        assert result["by_provider"]["Anthropic"]["plan_included_usd"] == 0.0
+        assert result["by_model"]["deepseek-v4.1-flash"]["plan_included_usd"] == pytest.approx(0.02)
+        go_row = next(r for r in result["recent"] if r["model"] == "deepseek-v4.1-flash")
+        assert go_row["billing_source"] == "go"
+        assert go_row["allowance_usd"] == pytest.approx(0.01)
+
+    def test_daily_rollup_preserves_the_plan_included_part(self, db_isolated):
+        from backend.db.cost_log_store import CostLogDailyStore
+
+        ts = "2026-08-01T10:00:00+00:00"
+        store = CostLogDailyStore()
+        store.merge_records(
+            [
+                self._plan_rec(ts=ts),
+                self._plan_rec(ts=ts, cost_usd=0.02),
+                _rec(
+                    ts=ts,
+                    model="deepseek-v4.1-flash",
+                    cost_usd=0.03,
+                    source="chat",
+                ),
+            ]
+        )
+        agg = store.all_as_dict()["2026-08-01|deepseek-v4.1-flash|chat"]
+        assert agg["cost_usd"] == pytest.approx(0.07)
+        assert agg["plan_included_usd"] == pytest.approx(0.04)
+
+        result = cost_service.cost_summary(days=0)
+        assert result["total"]["cost_usd"] == pytest.approx(0.07)
+        assert result["total"]["plan_included_usd"] == pytest.approx(0.04)
+        assert result["by_model"]["deepseek-v4.1-flash"]["plan_included_usd"] == pytest.approx(0.04)
+
+    def test_cost_summary_tool_exposes_plan_included_in_cny(self, cost_log):
+        import asyncio
+
+        from backend.ai.tools.misc import get_cost_summary
+
+        cost_log([self._plan_rec()])
+        raw, _ = asyncio.run(get_cost_summary({"days": 0}))
+        body = json.loads(raw)
+        expected = 0.02 * 20 / 3
+        assert body["total"]["plan_included_cny"] == pytest.approx(expected, abs=1e-6)
+        assert body["total"]["cost_cny"] == pytest.approx(expected, abs=1e-6)
+        assert "plan_included_usd" not in body["total"]

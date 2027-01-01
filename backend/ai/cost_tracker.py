@@ -46,6 +46,8 @@ def record(
     provider: str | None = None,
     peak_prompt_tokens: int | None = None,
     context_window: int | None = None,
+    billing_source: str | None = None,
+    allowance_usd: float | None = None,
 ) -> float:
     """Write a cost record to the DB. Returns cost_usd. Best-effort — never raises.
 
@@ -73,6 +75,13 @@ def record(
     means "metered spend", the pre-existing reading of every row. Recording the number
     but stamping it is deliberate: a reader can tell an estimate from a charge, while
     zeroing it would hide real consumption of a rate-limited quota.
+
+    ``billing_source`` and ``allowance_usd`` are the provider's own coverage facts when it
+    reports them (OpenCode Go: ``billing_source="go"`` means the subscription allowance
+    covered the call; ``allowance_usd`` is how much of that allowance it consumed). They
+    are stored beside a ``plan_included`` cost — which is the usage's LIST-PRICE VALUE,
+    not money charged to the balance — so a reader can tell the two apart. They are
+    omitted for every provider that does not report them.
 
     ``provider`` is the catalog display label of the endpoint/credential that actually
     served this call (``"Anthropic"``, ``"OpenRouter"``, ``"Claude Code CLI"`` …), supplied
@@ -137,6 +146,10 @@ def record(
             rec["cost_basis"] = cost_basis
         if provider:
             rec["provider"] = provider
+        if billing_source:
+            rec["billing_source"] = billing_source
+        if allowance_usd is not None:
+            rec["allowance_usd"] = allowance_usd
         # Context-pressure inputs for the chat compaction check (ai/assistant.py
         # _token_pressure_over_fraction): the token buckets above SUM a turn's requests,
         # so the largest single request's prompt is stored on its own, beside the window
