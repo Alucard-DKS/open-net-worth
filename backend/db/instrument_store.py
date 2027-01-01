@@ -272,6 +272,9 @@ def _make_instrument(data: dict) -> dict:
         quote_currency = "USD"
     elif price_source == "cn_fund":
         quote_currency = "CNY"
+        # The cn_fund feed prices mainland OTC public funds only; their wrapper is
+        # definitional, not a separate fact a caller may override.
+        asset_subclass = "mutual_fund"
     elif not quote_currency:
         # Fail closed. A fabricated "USD" here is exactly how KSTL.DE shipped as a USD
         # instrument while priced in EUR (owner incident 2026-08-28): a caller-supplied

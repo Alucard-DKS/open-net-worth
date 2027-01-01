@@ -327,9 +327,72 @@ export interface PositionVerdict {
   currency: string
 }
 
+/** One fund's disclosed look-through, as stored on the instrument (fund periodic reports).
+ *  Every field is optional so an older/partial payload still renders what it honestly can.
+ *  Weights are fractions of the fund's NET ASSET VALUE, as reported — never normalized here
+ *  (a leveraged fund's holdings can total more than 1). `industry` is the fund's raw Chinese
+ *  industry taxonomy — never GICS, never merged into `sectors`. */
+export interface FundLookthroughAssetMix {
+  basis?: string
+  as_of?: string | null
+  /** Fraction of NAV per asset kind; raw reported values, may sum above 1. */
+  weights?: { equity?: number; bond?: number; cash?: number } & Record<string, number | undefined>
+  gross?: number | null
+  leveraged?: boolean
+  /** Residual NAV outside equity/bond/cash: > 0 other assets, < 0 net liabilities (leverage). */
+  other?: number | null
+}
+
+export interface FundLookthroughIndustryRow {
+  name?: string
+  weight?: number
+}
+
+export interface FundLookthroughIndustry {
+  as_of?: string | null
+  taxonomy?: string
+  rows?: FundLookthroughIndustryRow[]
+}
+
+export interface FundLookthroughHolding {
+  symbol?: string
+  market?: string
+  name?: string
+  weight?: number
+}
+
+export interface FundLookthroughCoverage {
+  asset_known?: number
+  industry?: number
+  holdings?: number
+  undisclosed?: number
+}
+
+export interface FundLookthrough {
+  source?: string
+  fetched_at?: string | null
+  /** Latest report period end ("YYYY-MM-DD") the asset mix comes from. */
+  as_of?: string | null
+  fund_type?: { raw?: string; family?: string; code?: string } | null
+  /** Why no breakdown is available: 'money_market_fund' | 'fof' | 'no_asset_mix'. */
+  skipped?: string | null
+  warnings?: string[]
+  asset_mix?: FundLookthroughAssetMix | null
+  industry?: FundLookthroughIndustry | null
+  top_holdings?: FundLookthroughHolding[]
+  top_holdings_as_of?: string | null
+  top_holdings_kind?: string | null
+  /** Share of NAV covered by `top_holdings` — the rest is undisclosed. */
+  top_holdings_covered?: number | null
+  coverage?: FundLookthroughCoverage | null
+}
+
 export interface AssetDetail {
   instrument_id: string
   asset: AssetInfo
+  /** The fund's disclosed look-through (GET /api/intel/assets/{id}); null/absent for a
+   *  non-fund or a fund with no disclosure — the holdings card then draws nothing. */
+  fund_lookthrough?: FundLookthrough | null
   position: AssetPosition | null
   price: AssetPrice
   news: NewsItem[]

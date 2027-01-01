@@ -34,6 +34,56 @@ _PAYLOAD = {
 }
 
 
+def _search_payload(
+    code: str, ftype: str = "债券型-混合二级", fundtype: str = "003", name: str = "测试债券基金A"
+):
+    """A fuzzy search answer: a same-code stock row first, then the exact fund row."""
+    return {
+        "ErrCode": 0,
+        "Datas": [
+            {"CODE": code, "NAME": "示例银行", "CATEGORYDESC": "深市", "FundBaseInfo": None},
+            {
+                "CODE": code,
+                "NAME": name,
+                "CATEGORYDESC": "基金",
+                "FundBaseInfo": {"FTYPE": ftype, "FUNDTYPE": fundtype},
+            },
+        ],
+    }
+
+
+def _cn_fund_row(code: str) -> dict:
+    return {
+        "symbol": code,
+        "name": f"ACME Fund {code}",
+        "asset_class": "equity",
+        "quote_currency": "CNY",
+        "price_source": "cn_fund",
+        "price_source_id": code,
+    }
+
+
+def _cn_lookthrough_part() -> dict:
+    return {
+        "source": "eastmoney_fund",
+        "fetched_at": "2026-01-01T00:00:00+00:00",
+        "as_of": "2026-09-30",
+        "fund_type": {"raw": "混合型-灵活", "family": "hybrid", "code": "002"},
+        "skipped": None,
+        "warnings": [],
+        "asset_mix": {
+            "basis": "nav",
+            "as_of": "2026-09-30",
+            "weights": {"equity": 0.5, "bond": 0.5, "cash": 0.0},
+            "gross": 1.0,
+            "leveraged": False,
+            "other": 0.0,
+        },
+        "sectors": [],
+        "holdings": [],
+    }
+
+
 @pytest.fixture(autouse=True)
 def _clear_fund_cache():
     funds.clear_cache()
@@ -92,6 +142,127 @@ class TestFundParsing:
             "name": "测试基金C",
         }
         assert funds.fetch_facts("not-a-code") is None
+
+    def test_search_profile_requires_the_exact_fund_row(self):
+        payload = _search_payload("000000")
+        assert funds.parse_search_profile(payload, "000000") == {
+            "name": "测试债券基金A",
+            "ftype": "债券型-混合二级",
+            "fundtype": "003",
+        }
+        # A same-code stock row and a fuzzy fund row (different code) are never the fund.
+        stock_only = {
+            "Datas": [
+                {"CODE": "000000", "NAME": "示例银行", "CATEGORYDESC": "深市"},
+                {
+                    "CODE": "0000001",
+                    "NAME": "模糊匹配基金",
+                    "CATEGORYDESC": "基金",
+                    "FundBaseInfo": {"FTYPE": "股票型", "FUNDTYPE": "001"},
+                },
+            ]
+        }
+        assert funds.parse_search_profile(stock_only, "000000") is None
+        assert funds.parse_search_profile(None, "000000") is None
+
+    def test_search_profile_is_cached_with_name_and_type(self, monkeypatch):
+        calls: list[str] = []
+
+        def fake_get_json(url):
+            calls.append(url)
+            return _search_payload("000000")
+
+        monkeypatch.setattr(funds, "_get_json", fake_get_json)
+        assert funds.lookup_name("000000") == "测试债券基金A"
+        assert funds.lookup_fund_type("000000") == {
+            "raw": "债券型-混合二级",
+            "family": "bond",
+            "code": "003",
+        }
+        assert funds.lookup_name("000000") == "测试债券基金A"
+        assert len(calls) == 1
+        assert "key=000000" in calls[0]
+
+    def test_search_profile_cleans_untrusted_name_and_type(self):
+        dirty = {
+            "ErrCode": 0,
+            "Datas": [
+                {"CODE": "000000", "NAME": "示例银行", "CATEGORYDESC": "深市"},
+                {
+                    "CODE": "000000",
+                    "NAME": "ACME &amp; 债基\n\x07" + "x" * 120,
+                    "CATEGORYDESC": "基金",
+                    "FundBaseInfo": {
+                        "FTYPE": "债券型-混合二级\n\x07" + "y" * 200,
+                        "FUNDTYPE": "003\n\x07",
+                    },
+                },
+            ],
+        }
+        profile = funds.parse_search_profile(dirty, "000000")
+        assert profile["name"].startswith("ACME & 债基 ")
+        assert len(profile["name"]) <= 80
+        assert profile["ftype"].startswith("债券型-混合二级")
+        assert len(profile["ftype"]) <= 120
+        assert profile["fundtype"] == "003"
+        for text in profile.values():
+            assert "\n" not in text and "\t" not in text and "\x07" not in text
+        # Cleaning happens before the family match, so the type still classifies correctly.
+        assert funds.classify_fund_type(profile["ftype"], profile["fundtype"])["family"] == "bond"
+
+    def test_classify_fund_type_cleans_raw_vendor_text_on_its_own(self):
+        dirty = "混合型-灵活\n\x07" + "z" * 300
+        got = funds.classify_fund_type(dirty, "002\n")
+        assert got["family"] == "hybrid"
+        assert got["code"] == "002"
+        assert got["raw"].startswith("混合型-灵活")
+        assert len(got["raw"]) <= 120
+        assert "\n" not in got["raw"] and "\x07" not in got["raw"]
+        assert funds.classify_fund_type("FOF-\x07进取型", "")["family"] == "fof"
+        assert funds.classify_fund_type("货币型-&amp;普通货币", "")["family"] == "money"
+
+    def test_facts_name_stored_and_returned_is_cleaned(self, monkeypatch):
+        dirty = _search_payload("000000", "债券型-混合二级", "003", "ACME &amp; 债基\n" + "x" * 120)
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "_get_json", lambda url: dirty)
+        facts = funds.fetch_facts("000000")
+        assert facts["name"].startswith("ACME & 债基")
+        assert len(facts["name"]) <= 80
+        assert "\n" not in facts["name"] and "\x07" not in facts["name"]
+
+    def test_facts_carry_the_confirmed_type_and_the_bond_default(self, monkeypatch):
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "_get_json", lambda url: _search_payload("000000"))
+        facts = funds.fetch_facts("000000")
+        assert facts == {
+            "quote_currency": "CNY",
+            "asset_subclass": "mutual_fund",
+            "precision": 4,
+            "name": "测试债券基金A",
+            "fund_type": {"raw": "债券型-混合二级", "family": "bond", "code": "003"},
+            "asset_class": "bond",
+        }
+
+    def test_facts_without_a_confirmed_type_keep_the_old_shape(self, monkeypatch):
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "_get_json", lambda url: {"ErrCode": 0, "Datas": []})
+        facts = funds.fetch_facts("000000")
+        assert facts == {
+            "quote_currency": "CNY",
+            "asset_subclass": "mutual_fund",
+            "precision": 4,
+        }
+
+    def test_a_confirmed_equity_type_still_defaults_to_equity(self, monkeypatch):
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(
+            funds,
+            "_get_json",
+            lambda url: _search_payload("000000", "股票型", "001", "测试股票基金B"),
+        )
+        facts = funds.fetch_facts("000000")
+        assert facts["fund_type"] == {"raw": "股票型", "family": "equity", "code": "001"}
+        assert facts["asset_class"] == "equity"
 
     def test_fetch_many_skips_invalid_and_unavailable(self, monkeypatch):
         monkeypatch.setattr(
@@ -195,6 +366,306 @@ class TestFundInstrument:
         )
         assert "could not confirm" in result["error"]
         assert store.find_by_id(old["id"])["price_source"] == "manual"
+
+    def test_store_create_forces_mutual_fund_wrapper_for_cn_fund(self, db_isolated):
+        from backend.db.instrument_store import InstrumentStore
+
+        inst = InstrumentStore().create(
+            {
+                "symbol": "009690",
+                "name": "测试基金C",
+                "asset_class": "equity",
+                "asset_subclass": "stock",
+                "quote_currency": "USD",
+                "price_source": "cn_fund",
+                "price_source_id": "009690",
+            }
+        )
+        assert inst["asset_subclass"] == "mutual_fund"
+        assert inst["quote_currency"] == "CNY"
+
+    def test_bare_six_digit_code_auto_resolves_a_new_otc_fund(self, db_isolated, monkeypatch):
+        from backend.services import instruments as instruments_service
+        from backend.services.instruments import resolve_instrument
+
+        monkeypatch.setattr(instruments_service, "_resolve_yahoo", lambda _q: None)
+        monkeypatch.setattr(instruments_service, "_resolve_coingecko", lambda _q: None)
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "lookup_name", lambda code: "测试基金C")
+
+        inst, created = resolve_instrument("009690")
+
+        assert created is True
+        assert inst["symbol"] == "009690"
+        assert inst["name"] == "测试基金C"
+        assert inst["price_source"] == "cn_fund"
+        assert inst["price_source_id"] == "009690"
+        assert inst["asset_class"] == "equity"
+        assert inst["asset_subclass"] == "mutual_fund"
+        assert inst["quote_currency"] == "CNY"
+
+        again, created_again = resolve_instrument("009690")
+        assert created_again is False
+        assert again["id"] == inst["id"]
+
+    def test_new_bond_fund_defaults_to_bond_and_explicit_class_wins(self, db_isolated, monkeypatch):
+        from backend.services import instruments as instruments_service
+        from backend.services.instruments import resolve_instrument
+
+        monkeypatch.setattr(instruments_service, "_resolve_yahoo", lambda _q: None)
+        monkeypatch.setattr(instruments_service, "_resolve_coingecko", lambda _q: None)
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "_get_json", lambda url: _search_payload("000000"))
+
+        inst, created = resolve_instrument("000000")
+
+        assert created is True
+        assert inst["asset_class"] == "bond"
+        assert inst["asset_subclass"] == "mutual_fund"
+        assert inst["quote_currency"] == "CNY"
+        assert inst["name"] == "测试债券基金A"
+
+        monkeypatch.setattr(
+            funds,
+            "_get_json",
+            lambda url: _search_payload("100002", "债券型-混合一级", "003", "测试债券基金B"),
+        )
+        explicit, created_explicit = resolve_instrument("100002", asset_class="equity")
+
+        assert created_explicit is True
+        assert explicit["asset_class"] == "equity"
+        assert explicit["asset_subclass"] == "mutual_fund"
+
+    def test_existing_fund_keeps_its_declared_class_when_the_type_now_says_bond(
+        self, db_isolated, monkeypatch
+    ):
+        from backend.db.instrument_store import InstrumentStore
+        from backend.services import instruments as instruments_service
+        from backend.services.instruments import resolve_instrument
+
+        store = InstrumentStore()
+        old = store.create(
+            {
+                "symbol": "100003",
+                "name": "测试基金D",
+                "asset_class": "equity",
+                "asset_subclass": "mutual_fund",
+                "quote_currency": "CNY",
+                "price_source": "cn_fund",
+                "price_source_id": "100003",
+            }
+        )
+        monkeypatch.setattr(instruments_service, "_resolve_yahoo", lambda _q: None)
+        monkeypatch.setattr(instruments_service, "_resolve_coingecko", lambda _q: None)
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(
+            funds,
+            "_get_json",
+            lambda url: _search_payload("100003", "债券型-混合二级", "003", "测试债券基金D"),
+        )
+
+        inst, created = resolve_instrument("100003")
+
+        assert created is False
+        assert inst["id"] == old["id"]
+        assert inst["asset_class"] == "equity"
+
+    def test_yahoo_confirmed_stock_keeps_priority_over_fund_fallback(
+        self, db_isolated, monkeypatch
+    ):
+        from backend.services import instruments as instruments_service
+        from backend.services.instruments import resolve_instrument
+
+        stock = {
+            "symbol": "000001",
+            "name": "示例银行",
+            "asset_class": "equity",
+            "asset_subclass": "stock",
+            "quote_currency": "CNY",
+            "price_source": "yahoo",
+            "price_source_id": "000001.SZ",
+            "precision": 4,
+            "identifiers": {},
+        }
+        monkeypatch.setattr(instruments_service, "_resolve_yahoo", lambda _q: dict(stock))
+        monkeypatch.setattr(instruments_service, "_resolve_coingecko", lambda _q: None)
+        monkeypatch.setattr(
+            funds,
+            "fetch_facts",
+            lambda _code: (_ for _ in ()).throw(AssertionError("fund lookup must not run")),
+        )
+
+        inst, created = resolve_instrument("000001")
+
+        assert created is True
+        assert inst["price_source"] == "yahoo"
+        assert inst["asset_subclass"] == "stock"
+
+    @pytest.mark.parametrize(
+        "hint",
+        [{"asset_subclass": "mutual_fund"}, {"price_source": "cn_fund"}],
+    )
+    def test_explicit_fund_hint_uses_cn_fund_even_when_yahoo_knows_the_code(
+        self, db_isolated, monkeypatch, hint
+    ):
+        from backend.services import instruments as instruments_service
+        from backend.services.instruments import resolve_instrument
+
+        monkeypatch.setattr(
+            instruments_service,
+            "_resolve_yahoo",
+            lambda _q: (_ for _ in ()).throw(AssertionError("fund hint must skip Yahoo")),
+        )
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "lookup_name", lambda code: "测试基金C")
+
+        inst, created = resolve_instrument("009690", **hint)
+
+        assert created is True
+        assert inst["price_source"] == "cn_fund"
+        assert inst["asset_subclass"] == "mutual_fund"
+        assert inst["quote_currency"] == "CNY"
+
+    def test_rebinding_plain_wrapper_to_cn_fund_sets_mutual_fund(self, db_isolated, monkeypatch):
+        from backend.db.instrument_store import InstrumentStore
+        from backend.services.instruments import update_instrument
+
+        old = InstrumentStore().create(
+            {
+                "symbol": "009690",
+                "name": "测试基金C",
+                "asset_class": "equity",
+                "asset_subclass": "stock",
+                "quote_currency": "CNY",
+                "price_source": "manual",
+                "manual_price": 1.3652,
+            }
+        )
+        assert old["asset_subclass"] == "stock"
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+
+        result = update_instrument(
+            old["id"], {"price_source": "cn_fund", "price_source_id": "009690"}
+        )
+
+        assert result["ok"] is True
+        assert result["instrument"]["asset_subclass"] == "mutual_fund"
+        assert result["instrument"]["price_source"] == "cn_fund"
+        assert result["instrument"]["quote_currency"] == "CNY"
+
+    def test_cn_fund_update_cannot_override_wrapper_back_to_stock(self, db_isolated, monkeypatch):
+        from backend.db.instrument_store import InstrumentStore
+        from backend.services.instruments import update_instrument
+
+        old = InstrumentStore().create(
+            {
+                "symbol": "009690",
+                "name": "测试基金C",
+                "asset_class": "equity",
+                "asset_subclass": "mutual_fund",
+                "quote_currency": "CNY",
+                "price_source": "cn_fund",
+                "price_source_id": "009690",
+            }
+        )
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+
+        result = update_instrument(old["id"], {"asset_subclass": "stock"})
+
+        assert result["ok"] is True
+        assert result["instrument"]["asset_subclass"] == "mutual_fund"
+
+    def test_rebinding_a_cn_fund_to_another_code_drops_the_old_lookthrough(
+        self, db_isolated, monkeypatch
+    ):
+        from backend.db.instrument_store import InstrumentStore
+        from backend.services.instruments import update_instrument
+
+        store = InstrumentStore()
+        old = store.create(_cn_fund_row("100004"))
+        part = _cn_lookthrough_part()
+        manual_map = [{"weight": 1.0, "sector": "Technology", "region": "China", "label": "ACME"}]
+        store.update_by_id(old["id"], {"lookthrough": part, "constituents": manual_map})
+        monkeypatch.setattr(funds, "fetch_latest", lambda code: dict(_QUOTE))
+        monkeypatch.setattr(funds, "lookup_name", lambda code: "测试基金E")
+
+        result = update_instrument(old["id"], {"price_source_id": "100005"})
+
+        assert result["ok"] is True
+        stored = store.find_by_id(old["id"])
+        assert stored["price_source"] == "cn_fund"
+        assert stored["price_source_id"] == "100005"
+        assert stored.get("lookthrough") is None
+        assert stored["constituents"] == manual_map  # a person's own map is never touched
+        assert stored["asset_class"] == "equity"
+        assert stored["asset_subclass"] == "mutual_fund"
+
+    def test_rebinding_a_cn_fund_to_yahoo_drops_the_old_lookthrough(self, db_isolated, monkeypatch):
+        from backend.db.instrument_store import InstrumentStore
+        from backend.services import instruments as instruments_service
+        from backend.services import prices
+        from backend.services.instruments import update_instrument
+
+        store = InstrumentStore()
+        old = store.create(_cn_fund_row("100006"))
+        store.update_by_id(old["id"], {"lookthrough": _cn_lookthrough_part()})
+        monkeypatch.setattr(
+            instruments_service,
+            "_resolve_yahoo",
+            lambda _id: {
+                "symbol": "ACMY",
+                "name": "ACME ETF",
+                "asset_class": "equity",
+                "asset_subclass": "etf",
+                "quote_currency": "USD",
+                "price_source": "yahoo",
+                "price_source_id": "ACMY",
+                "precision": 4,
+                "identifiers": {},
+            },
+        )
+        monkeypatch.setattr(prices, "backfill_history", lambda _id: 0)
+
+        result = update_instrument(old["id"], {"price_source": "yahoo", "price_source_id": "ACMY"})
+
+        assert result["ok"] is True
+        stored = store.find_by_id(old["id"])
+        assert stored["price_source"] == "yahoo"
+        assert stored["price_source_id"] == "ACMY"
+        assert stored["quote_currency"] == "USD"
+        assert stored.get("lookthrough") is None
+
+    def test_quote_currency_only_change_keeps_the_lookthrough(self, db_isolated):
+        from backend.db.instrument_store import InstrumentStore
+        from backend.services.instruments import update_instrument
+
+        store = InstrumentStore()
+        old = store.create(
+            {
+                "symbol": "ACMEQ",
+                "name": "ACME ETF",
+                "asset_class": "equity",
+                "asset_subclass": "etf",
+                "quote_currency": "USD",
+                "price_source": "yahoo",
+                "price_source_id": "ACMEQ",
+            }
+        )
+        part = {
+            "source": "yahoo",
+            "fetched_at": "2026-01-01T00:00:00+00:00",
+            "skipped": None,
+            "sectors": [{"name": "Technology", "weight": 1.0}],
+            "holdings": [],
+        }
+        store.update_by_id(old["id"], {"lookthrough": part})
+
+        result = update_instrument(old["id"], {"quote_currency": "EUR"})
+
+        assert result["ok"] is True
+        stored = store.find_by_id(old["id"])
+        assert stored["quote_currency"] == "EUR"
+        assert stored["lookthrough"] == part
 
 
 def test_fetch_live_routes_fund_codes_and_records_nav_under_its_date(db_isolated, monkeypatch):

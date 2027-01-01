@@ -324,19 +324,24 @@ FLAGS: tuple[Flag, ...] = (
     ),
     Flag(
         name="fund_lookthrough",
-        title="See inside funds",
+        title="See inside funds and their asset mix",
         description=(
-            "Reads what each fund holds from the price source (its sectors, its stock, bond "
-            "and cash mix, its top 10 holdings) and counts it in Sector & geography, the "
-            "sector risk warning and single-company concentration, so a book that is mostly "
-            "technology, or one company, through ETFs says so. A look-through you saved yourself "
-            "always wins. Off: a fund with no saved look-through is counted by its own "
-            "classification, as before."
+            "Reads what each fund holds from its price source. Exchange-traded funds: their "
+            "sectors, stock, bond and cash mix and top 10 holdings, counted in Sector & "
+            "geography, the sector risk warning and single-company concentration. Mainland "
+            "China public open-end funds: the stock, bond and cash share, industry split and "
+            "top 10 holdings their quarterly report discloses; Allocation, drift, Rebalancing "
+            "and asset-class risk then count the fund by that disclosed mix. Money-market "
+            "funds, funds of funds and funds disclosing too little stay counted by their own "
+            "classification. The top 10 holdings and the Chinese industry split are shown "
+            "only; the split never joins the GICS sector bars. A look-through you saved "
+            "yourself still wins for sectors and concentration. Off: every fund is counted "
+            "by its own classification, as before."
         ),
         default=False,
         owner="owner",
         added=date(2026, 11, 23),
-        remove_by=date(2027, 3, 31),
+        remove_by=date(2027, 6, 30),
     ),
     Flag(
         name="screen_query_batch",

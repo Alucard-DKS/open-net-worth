@@ -586,6 +586,10 @@ export interface InvestedBook {
     subtotal: number
   }>
   untracked_excluded?: UntrackedExcluded
+  /** Present only when at least one fund's disclosed asset mix was used to split its
+   *  allocation (flag `fund_lookthrough`): how many funds contributed, and the latest report
+   *  period. Absent when none did — the Allocation/Rebalance notes then stay hidden. */
+  lookthrough?: { funds: number; as_of?: string | null }
 }
 
 /** GET /api/cashflow/flow — one month's money-flow (Sankey) graph. Every amount and share is

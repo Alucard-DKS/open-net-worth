@@ -255,7 +255,8 @@ export function FeedTable({
                 </tr>
               )}
               {g.rows.map((r) => {
-                const badge = WRAP[r.sub]
+                const badge =
+                  r.sub === 'mutual_fund' ? t('shared.holdings.wrapper.fund') : WRAP[r.sub]
                 const merged = r.mergedCount > 1
                 // A merged (multi-account) row has no single POSITION to hang a Sell/Dividend
                 // action on — the ambiguity is deliberate (see per-account detail in the

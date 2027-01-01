@@ -54,6 +54,8 @@ import {
   shouldMergeAcrossAccounts,
   sortRows,
   bookIdentityRows,
+  holdingTypeOf,
+  MUTUAL_FUND_HOLDING_TYPE,
   type GroupByKey,
   type BookRow,
 } from './useInvestmentsBook'
@@ -143,6 +145,12 @@ function loadDensity(): Density {
 
 function classLabel(cls: string): string {
   return ASSET_CLASS_LABEL[cls] ?? cls.charAt(0).toUpperCase() + cls.slice(1).replace(/_/g, ' ')
+}
+
+function holdingTypeOrder(type: string): number {
+  if (type === MUTUAL_FUND_HOLDING_TYPE) return ASSET_CLASS_ORDER.indexOf('equity') + 0.5
+  const i = ASSET_CLASS_ORDER.indexOf(type)
+  return i === -1 ? 999 : i
 }
 
 // ── Props ─────────────────────────────────────────────────────────────────
@@ -239,7 +247,7 @@ export function InvestmentsTab({
   const [search, setSearch] = useState('')
   const [searchFocus, setSearchFocus] = useState(false)
   const [acct, setAcct] = useState('')
-  const [filter, setFilter] = useState<string>('all') // asset class filter chip
+  const [filter, setFilter] = useState<string>('all') // holding-type filter chip
   const [groupBy, setGroupByState] = useState<GroupByKey>(loadGroupBy)
   const [sort, setSortState] = useState(loadSort)
   const [density, setDensityState] = useState<Density>(loadDensity)
@@ -380,12 +388,6 @@ export function InvestmentsTab({
     return map[activeTab] ?? map.holdings
   })
 
-  // Asset class filter options
-  const presentClasses = [...new Set(invRows.map((r) => r.asset_class))].sort((a, b) => {
-    const ia = ASSET_CLASS_ORDER.indexOf(a)
-    const ib = ASSET_CLASS_ORDER.indexOf(b)
-    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib)
-  })
   const accounts = [...new Set(invRows.map((r) => r.account_name || r.category))]
 
   // Filter + sort the rows
@@ -404,18 +406,25 @@ export function InvestmentsTab({
   const mergedBase = shouldMergeAcrossAccounts(effGroupBy, acct)
     ? mergeByInstrument(baseRows, d.mergedRows ?? [])
     : baseRows
+  // Holding-type filter chips: a mainland OTC fund is shown as 基金 whatever its economic
+  // exposure; every other row keeps its asset class. Grouping/allocation below still use cls.
+  const presentTypes = [...new Set(d.all.map(holdingTypeOf))].sort(
+    (a, b) => holdingTypeOrder(a) - holdingTypeOrder(b),
+  )
   const counts: Record<string, number> = { all: mergedBase.length }
-  presentClasses.forEach((c) => {
-    counts[c] = mergedBase.filter((r) => r.cls === c).length
+  presentTypes.forEach((type) => {
+    counts[type] = mergedBase.filter((r) => holdingTypeOf(r) === type).length
   })
   const filters = [
     { id: 'all', label: t('investments.investmentsTab.filterAll') },
-    ...presentClasses
-      .filter((c) => d.sections.some((s) => s.cls === c))
-      .map((c) => ({ id: c, label: classLabel(c) })),
+    ...presentTypes.map((type) => ({
+      id: type,
+      label:
+        type === MUTUAL_FUND_HOLDING_TYPE ? t('shared.holdings.wrapper.fund') : classLabel(type),
+    })),
   ]
   const filteredRows = sortRows(
-    mergedBase.filter((r) => filter === 'all' || r.cls === filter),
+    mergedBase.filter((r) => filter === 'all' || holdingTypeOf(r) === filter),
     sort.key,
     sort.dir,
   )
@@ -449,6 +458,7 @@ export function InvestmentsTab({
       <Allocation
         alloc={alloc}
         d={d}
+        lookthrough={d.lookthrough}
         onSaveTargets={(edits) => {
           setTargetEdits(edits)
           authFetch('/api/profile', {
@@ -478,7 +488,12 @@ export function InvestmentsTab({
           }).catch(() => {})
         }}
       />
-      <Rebalance alloc={alloc} thresholdPp={d.thresholdPp} untracked={d.untracked} />
+      <Rebalance
+        alloc={alloc}
+        thresholdPp={d.thresholdPp}
+        untracked={d.untracked}
+        lookthrough={d.lookthrough}
+      />
     </>
   )
 

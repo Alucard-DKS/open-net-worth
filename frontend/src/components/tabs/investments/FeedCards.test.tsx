@@ -345,3 +345,16 @@ describe.each([
     expect(container.querySelector('.mk-hold-marker, .mk-row-dot')).not.toBeNull()
   })
 })
+
+describe.each([
+  ['cards', FeedCards],
+  ['table', FeedTable],
+] as const)('mainland OTC fund wrapper in the %s', (_, Feed) => {
+  it('labels the holding as a Fund without changing its asset class', () => {
+    const rows = [makeRow({ sym: '009690', sub: 'mutual_fund', cls: 'equity' })]
+    const { container } = render(
+      <Feed groups={[group(rows)]} grand={100} sort={{ key: 'sym', dir: 1 }} onSort={() => {}} />,
+    )
+    expect(container.querySelector('.mk-wrap-badge')?.textContent).toBe('Fund')
+  })
+})

@@ -76,3 +76,48 @@ describe('Rebalance — Place with Lucius', () => {
     expect(seen.opened).toBeGreaterThan(0)
   })
 })
+
+describe('Rebalance — look-through disclosure', () => {
+  const TRADE = [{ cls: 'equity', cur: 60, tgt: 50, driftPp: 10, tradeBase: -100_000 }]
+
+  it('shows the look-through basis, data date and note when the server sent metadata, keeping server trade sizes', () => {
+    const { container, getByText } = render(
+      <Rebalance thresholdPp={3} alloc={TRADE} lookthrough={{ funds: 2, as_of: '2026-09-30' }} />,
+    )
+
+    expect(getByText('Look-through basis (includes what the funds hold)')).toBeTruthy()
+    expect(container.textContent).toMatch(/Data as of .*2026/)
+    expect(container.textContent).toContain(
+      'Funds with a disclosed asset mix are split by that disclosure',
+    )
+    // The trade amount is still the server's trade_base — the note only explains the basis.
+    expect(container.querySelector('.mk-rb-amt')!.textContent).toBe(`−${fBase(100_000)}`)
+  })
+
+  it('omits the data-as-of line when the metadata has no report date', () => {
+    const { container, getByText } = render(
+      <Rebalance thresholdPp={3} alloc={TRADE} lookthrough={{ funds: 1, as_of: null }} />,
+    )
+    expect(getByText('Look-through basis (includes what the funds hold)')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/Data as of/)
+  })
+
+  it('shows the note in the no-targets state too, while still reporting no targets set', () => {
+    const { container, getByText } = render(
+      <Rebalance
+        thresholdPp={3}
+        alloc={[{ cls: 'equity', cur: 100, tgt: 0, driftPp: 100, tradeBase: 0 }]}
+        lookthrough={{ funds: 1, as_of: '2026-09-30' }}
+      />,
+    )
+    expect(getByText('no targets set')).toBeTruthy()
+    expect(getByText('Look-through basis (includes what the funds hold)')).toBeTruthy()
+    expect(container.textContent).toMatch(/Data as of .*2026/)
+  })
+
+  it('adds no look-through copy when the server sent no metadata', () => {
+    const { container } = render(<Rebalance thresholdPp={3} alloc={TRADE} />)
+    expect(container.textContent).not.toMatch(/Look-through|Data as of|Funds with a disclosed/)
+    expect(container.querySelector('.mk-lt-note')).toBeNull()
+  })
+})

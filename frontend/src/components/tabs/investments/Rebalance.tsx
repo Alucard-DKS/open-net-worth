@@ -8,6 +8,7 @@ import { Button } from '../../ui'
 import { MaskedText } from '../../ui/MaskedText'
 import type { UntrackedExcluded } from '../../../types/aggregates'
 import { UntrackedNote } from './UntrackedHoldings'
+import { LookthroughNote, type LookthroughSummary } from './LookthroughNote'
 import { useT, type TFunction } from '../../../i18n'
 
 interface AllocRow {
@@ -28,6 +29,8 @@ interface Props {
   thresholdPp: number
   /** Brokerage total accounts' holdings not entered — out of the trades, said under them. */
   untracked?: UntrackedExcluded | null
+  /** Present only when the server's book used fund look-through — display-only note. */
+  lookthrough?: LookthroughSummary | null
 }
 
 function Card({
@@ -62,7 +65,7 @@ function rebalancePrompt(t: TFunction, trades: { act: string; cls: string }[]): 
   return t('investments.rebalance.prompt', { list })
 }
 
-export function Rebalance({ alloc, thresholdPp, untracked }: Props) {
+export function Rebalance({ alloc, thresholdPp, untracked, lookthrough }: Props) {
   const t = useT()
   const composer = useChatComposerOptional()
   const hasTargets = alloc.some((a) => a.tgt > 0)
@@ -71,6 +74,7 @@ export function Rebalance({ alloc, thresholdPp, untracked }: Props) {
   if (!hasTargets) {
     return (
       <Card title={t('investments.rebalance.title')} meta={t('investments.rebalance.noTargets')}>
+        <LookthroughNote lookthrough={lookthrough} />
         <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>
           {t('investments.rebalance.setTargetsHint')}
         </div>
@@ -103,6 +107,7 @@ export function Rebalance({ alloc, thresholdPp, untracked }: Props) {
           : t('investments.rebalance.onTarget')
       }
     >
+      <LookthroughNote lookthrough={lookthrough} />
       {trades.length ? (
         <div className="mk-rb">
           {trades.map((trade, i) => (

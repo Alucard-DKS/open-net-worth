@@ -122,6 +122,7 @@ _FIAT_CODES = frozenset(
 )
 
 _CRYPTO_PAIR_RE = re.compile(r"([A-Za-z0-9]{2,10})-([A-Za-z]{3})")
+_CN_FUND_CODE_RE = re.compile(r"\d{6}")
 
 
 def _split_crypto_pair(query: str) -> Optional[str]:
@@ -244,6 +245,31 @@ def _resolve_coingecko(query: str) -> dict | None:
         # ladder match a coin against a differently-sourced candidate that happens to
         # carry the same coingecko_id in ITS identifiers bag (see find_existing).
         "identifiers": {"coingecko_id": coingecko_id} if coingecko_id else {},
+    }
+
+
+def _resolve_cn_fund(query: str) -> dict | None:
+    """A six-digit mainland OTC fund code, only when the fund NAV source confirms it."""
+    code = (query or "").strip()
+    if not _CN_FUND_CODE_RE.fullmatch(code):
+        return None
+    from backend.services.cn_fund_nav import fetch_facts
+
+    facts = fetch_facts(code)
+    if not facts:
+        return None
+    return {
+        "symbol": code,
+        "name": facts.get("name") or code,
+        # A new fund's default class follows its confirmed type (explicit asset_class still
+        # wins at the call site); an existing row's class is never changed here.
+        "asset_class": facts.get("asset_class") or "equity",
+        "asset_subclass": "mutual_fund",
+        "quote_currency": facts.get("quote_currency") or "CNY",
+        "price_source": "cn_fund",
+        "price_source_id": code,
+        "precision": facts.get("precision", 4),
+        "identifiers": {},
     }
 
 
@@ -428,6 +454,14 @@ def resolve_instrument(
     update_instrument."""
     store = InstrumentStore()
     query = (query or "").strip()
+    fund_code = query if _CN_FUND_CODE_RE.fullmatch(query) else None
+    explicit_source = (price_source or "").strip().lower()
+    explicit_subclass = (asset_subclass or "").strip().lower()
+    if fund_code and not price_source_id and explicit_source in ("", "cn_fund"):
+        # An explicit fund hint (or a bare `price_source='cn_fund'` with a six-digit query)
+        # routes through the confirmed-NAV pin path instead of guessing a Yahoo ticker.
+        if explicit_source == "cn_fund" or explicit_subclass == "mutual_fund":
+            price_source, price_source_id = "cn_fund", fund_code
     if quote_currency is not None:
         quote_currency = str(quote_currency).strip().upper()
         if not re.fullmatch(r"[A-Z]{3}", quote_currency):
@@ -452,6 +486,12 @@ def resolve_instrument(
                 facts = None  # an unconfirmable pin never blocks an existing row
             if facts:
                 existing = _refresh_pinned_facts(store, existing, facts)
+            if (existing.get("price_source") or "").lower() == "cn_fund" and existing.get(
+                "asset_subclass"
+            ) != "mutual_fund":
+                existing = (
+                    store.touch(existing["id"], {"asset_subclass": "mutual_fund"}) or existing
+                )
             uf = _unit_fields(unit, existing.get("asset_class"))
             if uf and existing.get("unit") != uf["unit"]:
                 existing = store.touch(existing["id"], uf) or existing
@@ -472,11 +512,14 @@ def resolve_instrument(
             or facts.get("asset_class")
             or ("crypto" if price_source == "coingecko" else "equity")
         )
+        wrapper = asset_subclass or facts.get("asset_subclass") or ""
+        if (price_source or "").strip().lower() == "cn_fund":
+            wrapper = "mutual_fund"
         payload = {
             "symbol": query or price_source_id,
             "name": name or facts.get("name") or query or price_source_id,
             "asset_class": ac,
-            "asset_subclass": asset_subclass or facts.get("asset_subclass") or "",
+            "asset_subclass": wrapper,
             "price_source": price_source,
             "price_source_id": price_source_id,
             "quote_currency": facts["quote_currency"],
@@ -534,12 +577,19 @@ def resolve_instrument(
             resolved = _resolve_yahoo(query) if src == "yahoo" else _resolve_coingecko(query)
             if resolved:
                 break
+    if not resolved and fund_code and not explicit_source and not explicit_subclass:
+        # A bare six-digit query Yahoo/CoinGecko could not price: try the mainland OTC
+        # fund NAV source. Only a live-confirmed fund becomes a candidate, so an unknown
+        # stock code never silently turns into a fund.
+        resolved = _resolve_cn_fund(fund_code)
     if not resolved:
         return None, False
     if asset_class:
         resolved["asset_class"] = asset_class
     if asset_subclass:
         resolved["asset_subclass"] = asset_subclass
+    if resolved.get("price_source") == "cn_fund":
+        resolved["asset_subclass"] = "mutual_fund"
     resolved.update(_unit_fields(unit, resolved.get("asset_class")))
     existing = find_existing(resolved, store, allow_duplicate_symbol)
     if existing:
@@ -798,6 +848,7 @@ def _rebind_key(store: InstrumentStore, inst: dict, changes: dict) -> tuple[dict
         if explicit_cc and explicit_cc != "CNY":
             return {}, "cn_fund instruments are quoted in CNY (the fund's unit NAV currency)"
         rebind["quote_currency"] = "CNY"
+        rebind["asset_subclass"] = "mutual_fund"
     else:
         cc = explicit_cc or (inst.get("quote_currency") or "").strip().upper()
         if not cc:
@@ -806,6 +857,11 @@ def _rebind_key(store: InstrumentStore, inst: dict, changes: dict) -> tuple[dict
                 "feed to fetch it from"
             )
         rebind["quote_currency"] = cc
+    if inst.get("lookthrough") is not None:
+        # A changed (price_source, price_source_id) identity is a different asset, so an old
+        # fetched/disclosed look-through must not follow the rebind. A person's own
+        # `constituents` map is a separate field and is never touched here.
+        rebind["lookthrough"] = None
     rebind["price_source"] = new_source
     rebind["price_source_id"] = new_id
     return {**rebind, **mark}, None
@@ -927,6 +983,11 @@ def update_instrument(instrument_id: str, changes: dict) -> dict:
     if rebind_error:
         return {"error": rebind_error}
     updates.update(rebind)
+    effective_source = str(updates.get("price_source") or inst.get("price_source") or "").lower()
+    if effective_source == "cn_fund" and updates:
+        # A cn_fund row is a mainland OTC fund by definition; repair an old/empty
+        # wrapper as well as any contradictory caller override on this path.
+        updates["asset_subclass"] = "mutual_fund"
     if not updates:
         return {"error": "nothing to update — pass at least one editable field"}
     updated = store.touch(instrument_id, updates) or inst

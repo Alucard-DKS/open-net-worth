@@ -1360,6 +1360,10 @@ def read_asset_detail(
         {
             "instrument_id": instrument_id,
             "asset": asset_block,
+            # The fund's disclosed look-through (asset mix / industry / top holdings), as stored
+            # on the instrument — read only. None for a non-fund or a fund with no disclosure;
+            # the frontend draws no card in that case.
+            "fund_lookthrough": inst.get("lookthrough") or None,
             "position": pos_block,
             "price": price_block,
             "news": news,

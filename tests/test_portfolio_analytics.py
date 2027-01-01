@@ -1268,3 +1268,51 @@ def test_overdue_total_is_money_going_out_only(monkeypatch):
     assert result["overdue_count"] == 3
     assert result["overdue_total_base"] == pytest.approx(1250.0)
     assert result["strip_total_base"] == pytest.approx(400.0)
+
+
+# ── fund look-through (flag `fund_lookthrough`) ──────────────────────────────
+
+
+@pytest.mark.flags(fund_lookthrough=True)
+def test_drift_looks_through_a_cn_fund_by_its_disclosed_mix(db_isolated):
+    store = InstrumentStore()
+    fund = store.create(
+        {
+            "symbol": "000000",
+            "name": "ACME Fund",
+            "asset_class": "equity",
+            "price_source": "cn_fund",
+            "price_source_id": "000000",
+        }
+    )
+    store.update_by_id(
+        fund["id"],
+        {
+            "lookthrough": {
+                "source": "eastmoney_fund",
+                "skipped": None,
+                "as_of": "2026-09-30",
+                "asset_mix": {"weights": {"equity": 0.3, "bond": 0.7, "cash": 0.0}},
+            }
+        },
+    )
+    rows = [
+        {
+            "asset_class": "equity",
+            "base_value": 1000.0,
+            "instrument_id": fund["id"],
+            "vesting_state": "vested",
+        },
+        {
+            "asset_class": "equity",
+            "base_value": 1000.0,
+            "instrument_id": "i-stock",
+            "vesting_state": "vested",
+        },
+    ]
+    drift = portfolio_module._drift(rows, {"equity": 0.5, "bond": 0.5})
+    by_key = {r["key"]: r for r in drift["rows"]}
+    assert set(by_key) == {"equity", "bond"}
+    assert drift["total"] == pytest.approx(2000.0, abs=0.02)
+    assert by_key["equity"]["current_pct"] == pytest.approx(65.0, abs=0.01)
+    assert by_key["bond"]["current_pct"] == pytest.approx(35.0, abs=0.01)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, afterEach } from 'vitest'
-import { render, cleanup } from '@testing-library/react'
+import { render, cleanup, fireEvent } from '@testing-library/react'
 import { Allocation } from './Allocation'
 import type { DerivedBook } from './useInvestmentsBook'
 
@@ -101,5 +101,54 @@ describe('Allocation — no target set', () => {
     expect(getByText('Allocation vs target')).toBeTruthy()
     expect(getByText('Adjust')).toBeTruthy()
     expect(container.querySelector('.mk-tgt-key')).not.toBeNull()
+  })
+})
+
+describe('Allocation — look-through disclosure', () => {
+  const ALLOC = [
+    { cls: 'equity', cur: 62, tgt: 50 },
+    { cls: 'bond', cur: 38, tgt: 50 },
+  ]
+
+  it('shows the look-through basis, the data date and the note when the server sent metadata', () => {
+    const { container, getByText } = render(
+      <Allocation d={D} alloc={ALLOC} lookthrough={{ funds: 2, as_of: '2026-09-30' }} />,
+    )
+
+    expect(getByText('Look-through basis (includes what the funds hold)')).toBeTruthy()
+    expect(container.textContent).toMatch(/Data as of .*2026/)
+    expect(container.textContent).toContain(
+      'Funds with a disclosed asset mix are split by that disclosure',
+    )
+    // The displayed current/target percents are still the server's alloc rows.
+    expect(container.querySelector('.mk-atl-cur')!.textContent).toBe('62%')
+  })
+
+  it('omits the data-as-of line when the metadata has no report date', () => {
+    const { container, getByText } = render(
+      <Allocation d={D} alloc={ALLOC} lookthrough={{ funds: 1, as_of: null }} />,
+    )
+
+    expect(getByText('Look-through basis (includes what the funds hold)')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/Data as of/)
+    expect(container.textContent).toContain(
+      'Funds with a disclosed asset mix are split by that disclosure',
+    )
+  })
+
+  it('shows no look-through copy at all when the server sent no metadata', () => {
+    const { container } = render(<Allocation d={D} alloc={ALLOC} />)
+    expect(container.textContent).not.toMatch(/Look-through|Data as of|Funds with a disclosed/)
+    expect(container.querySelector('.mk-lt-note')).toBeNull()
+  })
+
+  it('keeps the note visible in the target editor without changing the save behaviour', () => {
+    const { container, getByText } = render(
+      <Allocation d={D} alloc={ALLOC} lookthrough={{ funds: 1, as_of: '2026-09-30' }} />,
+    )
+    fireEvent.click(getByText('Adjust'))
+    expect(getByText('Adjust target mix')).toBeTruthy()
+    expect(getByText('Look-through basis (includes what the funds hold)')).toBeTruthy()
+    expect(container.querySelector('.mk-tgt-edit')).not.toBeNull()
   })
 })

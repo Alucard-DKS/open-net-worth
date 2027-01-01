@@ -15,6 +15,7 @@ clearly marked last-known result and never fabricates zero.
 
 from __future__ import annotations
 
+import html
 import json
 import logging
 import math
@@ -27,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from backend.core.pinned_http import pinned_urlopen
+from backend.core.untrusted import sanitize_untrusted
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +40,7 @@ _MAX_PAGES = 120  # a safety fuse for MAX; the normal response's TotalCount is t
 
 _CODE_RE = re.compile(r"\d{6}")
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _LSJZ_URL = "https://api.fund.eastmoney.com/f10/lsjz"
 _SEARCH_URL = "https://fundsuggest.eastmoney.com/FundSearch/api/FundSearchAPI.ashx"
 _HEADERS = {
@@ -50,7 +53,7 @@ _MAX_BODY_BYTES = 256 * 1024
 _QUOTE_TTL_SECS = 300.0
 _HISTORY_TTL_SECS = 1800.0
 _FAILURE_TTL_SECS = 60.0
-_NAME_TTL_SECS = 24 * 3600.0
+_PROFILE_TTL_SECS = 24 * 3600.0
 _HISTORY_PAGE_WORKERS = 4
 
 # Timeframes the app charts. 1D is the latest two confirmed NAVs, never an intraday claim.
@@ -60,7 +63,7 @@ _CALENDAR_DAYS = {"5D": 7, "1M": 31, "6M": 183, "1Y": 366, "5Y": 1827}
 _cache_lock = threading.Lock()
 _quote_cache: dict[str, tuple[float, dict | None]] = {}
 _history_cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
-_name_cache: dict[str, tuple[float, str]] = {}
+_profile_cache: dict[str, tuple[float, dict]] = {}
 _health: dict[str, Any] = {
     "last_ok_at": None,
     "last_error_at": None,
@@ -79,6 +82,14 @@ def normalize_code(code: Any) -> str:
     if not _CODE_RE.fullmatch(value):
         raise InvalidFundCode("a mainland public fund code must be exactly six digits")
     return value
+
+
+def clean_untrusted_text(value: Any, cap: int = 120) -> str:
+    """Vendor text that may reach the UI/model (fund name, type): entity-decode, the shared
+    untrusted-text sanitiser, then one line capped at `cap` characters."""
+    text = html.unescape(str(value or ""))
+    text = sanitize_untrusted(text, max_len=cap * 4)
+    return " ".join(_CONTROL_RE.sub(" ", text).split())[:cap]
 
 
 def _get_json(url: str) -> dict:
@@ -419,29 +430,118 @@ def fetch_history(code: str, timeframe: str) -> dict:
         return _unavailable("upstream_unavailable")
 
 
-def lookup_name(code: str) -> str:
-    """Fund's published short name, or "" when the search endpoint cannot confirm it."""
+def parse_search_profile(payload: Any, code: str) -> dict | None:
+    """The exact fund match for `code` in a fuzzy search answer: name and type.
+
+    The search endpoint is fuzzy (``key=000001`` also returns a bank), so a row is usable
+    only when its CODE is the exact six-digit code AND it is a fund — a stock/bond row with
+    the same code must never lend its name or type to a fund."""
+    if not isinstance(payload, dict):
+        return None
+    for item in payload.get("Datas") or []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("CODE") or "").strip() != code:
+            continue
+        if str(item.get("CATEGORYDESC") or "").strip() != "基金":
+            continue
+        base = item.get("FundBaseInfo")
+        base = base if isinstance(base, dict) else {}
+        # Vendor text is untrusted: the name/type are stored and shown in asset detail, so
+        # they are entity-decoded, sanitised and single-line capped before leaving here.
+        name = clean_untrusted_text(item.get("NAME") or base.get("SHORTNAME"), 80)
+        ftype = clean_untrusted_text(base.get("FTYPE") or item.get("FTYPE"), 120)
+        fundtype = clean_untrusted_text(base.get("FUNDTYPE") or item.get("FUNDTYPE"), 16)
+        if not (name or ftype or fundtype):
+            return None
+        return {"name": name, "ftype": ftype, "fundtype": fundtype}
+    return None
+
+
+def classify_fund_type(ftype: Any, fundtype: Any) -> dict | None:
+    """The documented fund-type family from the vendor's FTYPE text / FUNDTYPE code.
+
+    Families: money (货币型 / 005), fof (FTYPE starts FOF), bond (债券型 / 003), qdii
+    (QDII / 007), index (指数型), equity (股票型 / 001), hybrid (混合型 / 002), other.
+    The vendor's numeric code wins over the text only where the two disagree: 007 is a
+    QDII wrapper even when its FTYPE reads 指数型-海外股票."""
+    # Clean again here: `classify_fund_type` is public and a caller may pass vendor text that
+    # never went through `parse_search_profile`. Matching runs on the sanitised text.
+    raw = clean_untrusted_text(ftype, 120)
+    code = clean_untrusted_text(fundtype, 16)
+    if not raw and not code:
+        return None
+    upper = raw.upper()
+    if raw.startswith("货币型") or code == "005":
+        family = "money"
+    elif upper.startswith("FOF"):
+        family = "fof"
+    elif raw.startswith("债券型") or code == "003":
+        family = "bond"
+    elif upper.startswith("QDII") or code == "007":
+        family = "qdii"
+    elif raw.startswith("指数型"):
+        family = "index"
+    elif raw.startswith("股票型") or code == "001":
+        family = "equity"
+    elif raw.startswith("混合型") or code == "002":
+        family = "hybrid"
+    else:
+        family = "other"
+    return {"raw": raw, "family": family, "code": code}
+
+
+def default_asset_class(fund_type: Any) -> str:
+    """A new fund's default economic class: explicitly bond-like → bond, everything else equity."""
+    family = (fund_type or {}).get("family") if isinstance(fund_type, dict) else None
+    return "bond" if family == "bond" else "equity"
+
+
+def lookup_fund_profile(code: str) -> dict | None:
+    """The confirmed search row (name, FTYPE, FUNDTYPE), cached for a day.
+
+    None when the search endpoint cannot confirm the exact fund; callers degrade to the name
+    or type they already know rather than failing the NAV read."""
     normalized = normalize_code(code)
     now = time.monotonic()
     with _cache_lock:
-        hit = _name_cache.get(normalized)
-    if hit is not None and now - hit[0] < _NAME_TTL_SECS:
-        return hit[1]
+        hit = _profile_cache.get(normalized)
+    if hit is not None and now - hit[0] < _PROFILE_TTL_SECS:
+        return dict(hit[1])
     query = urllib.parse.urlencode({"m": 1, "key": normalized})
     try:
         payload = _get_json(f"{_SEARCH_URL}?{query}")
-    except Exception as exc:  # noqa: BLE001 - the name is optional; NAV is authoritative
-        log.warning("cn_fund_nav: name lookup failed for %s (%s)", normalized, type(exc).__name__)
-        return ""
-    name = ""
-    for item in payload.get("Datas") or []:
-        if isinstance(item, dict) and str(item.get("CODE") or "") == normalized:
-            name = str(item.get("NAME") or "").strip()
-            break
-    if name:
+    except Exception as exc:  # noqa: BLE001 - the name/type is optional; NAV is authoritative
+        log.warning("cn_fund_nav: search lookup failed for %s (%s)", normalized, type(exc).__name__)
+        return None
+    profile = parse_search_profile(payload, normalized)
+    if profile:
         with _cache_lock:
-            _name_cache[normalized] = (now, name)
-    return name
+            _profile_cache[normalized] = (now, profile)
+    return dict(profile) if profile else None
+
+
+def lookup_name(code: str) -> str:
+    """Fund's published short name, or "" when the search endpoint cannot confirm it."""
+    profile = lookup_fund_profile(code)
+    return (profile or {}).get("name") or ""
+
+
+def lookup_fund_type(code: str) -> dict | None:
+    """The fund type backing a prior `lookup_name`/`lookup_fund_profile` call, cache only.
+
+    Reading only the cache keeps `fetch_facts` free of a second network call (and keeps
+    tests that stub `lookup_name` offline): a missing profile simply means no type yet."""
+    try:
+        normalized = normalize_code(code)
+    except InvalidFundCode:
+        return None
+    now = time.monotonic()
+    with _cache_lock:
+        hit = _profile_cache.get(normalized)
+    if hit is None or now - hit[0] >= _PROFILE_TTL_SECS:
+        return None
+    return classify_fund_type(hit[1].get("ftype"), hit[1].get("fundtype"))
 
 
 def fetch_facts(code: str) -> dict | None:
@@ -461,6 +561,10 @@ def fetch_facts(code: str) -> dict | None:
     name = lookup_name(code)
     if name:
         facts["name"] = name
+    fund_type = lookup_fund_type(code)
+    if fund_type:
+        facts["fund_type"] = fund_type
+        facts["asset_class"] = default_asset_class(fund_type)
     return facts
 
 
@@ -469,5 +573,5 @@ def clear_cache() -> None:
     with _cache_lock:
         _quote_cache.clear()
         _history_cache.clear()
-        _name_cache.clear()
+        _profile_cache.clear()
         _health.update(last_ok_at=None, last_error_at=None, failure_streak=0, last_error=None)

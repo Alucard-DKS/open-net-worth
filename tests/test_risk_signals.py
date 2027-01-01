@@ -47,6 +47,43 @@ def _make_profile(tolerance: str = "moderate") -> dict:
     return {"base_currency": "SGD", "risk_tolerance": tolerance}
 
 
+# ── fund look-through (flag `fund_lookthrough`) ────────────────────────────────
+
+
+@pytest.mark.flags(fund_lookthrough=True)
+def test_class_check_looks_through_a_cn_fund_by_its_disclosed_mix(db_isolated):
+    from backend.db.instrument_store import InstrumentStore
+    from backend.services import risk_signals
+
+    store = InstrumentStore()
+    fund = store.create(
+        {
+            "symbol": "000000",
+            "name": "ACME Fund",
+            "asset_class": "equity",
+            "price_source": "cn_fund",
+            "price_source_id": "000000",
+        }
+    )
+    store.update_by_id(
+        fund["id"],
+        {
+            "lookthrough": {
+                "source": "eastmoney_fund",
+                "skipped": None,
+                "as_of": "2026-09-30",
+                "asset_mix": {"weights": {"equity": 0.3, "bond": 0.7, "cash": 0.0}},
+            }
+        },
+    )
+    projected = [{"instrument_id": fund["id"], "base_value": 1000.0, "asset_class": "equity"}]
+    thresholds = {"class_pct": 1.0, "sector_pct": 1000.0}
+    findings = risk_signals._class_and_sector(projected, 1000.0, thresholds)
+    classes = {f["label"]: f["metric_pct"] for f in findings if f["kind"] == "asset_class"}
+    assert classes == {"Equity": pytest.approx(30.0), "Bond": pytest.approx(70.0)}
+    assert sum(classes.values()) == pytest.approx(100.0, abs=0.02)
+
+
 # ── compute_risk unit tests ────────────────────────────────────────────────────
 
 

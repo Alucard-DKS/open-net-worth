@@ -38,6 +38,7 @@ import logging
 
 from backend.core.fx import base_currency
 from backend.models.account import UNTRACKED_HOLDINGS_BAND
+from backend.services import asset_exposure
 from backend.services.ledger import row_base_value
 
 _log = logging.getLogger(__name__)
@@ -107,12 +108,19 @@ def normalize_targets(raw: dict) -> dict:
     return cleaned
 
 
-def _book_by_class(rows: list[dict], base: str) -> dict[str, float]:
+def _book_by_class(
+    rows: list[dict], base: str, ctx: asset_exposure.ExposureContext | None = None
+) -> dict[str, float]:
     """Sum each investment asset_class's live base value over the investment book.
 
     `vesting_state="unvested"` rows (equity-grant units not yet vested, forfeited if the
     grantee leaves) are excluded — not owned yet, so not part of the book being rebalanced
-    (ADR 2026-07-31-unvested-equity-excluded-from-net-worth)."""
+    (ADR 2026-07-31-unvested-equity-excluded-from-net-worth).
+
+    Each row contributes its economic slices (`asset_exposure`): its declared class alone
+    while `fund_lookthrough` is off, or a CN mutual fund's disclosed equity/bond split while
+    it is on. The row's value is unchanged — only the classes it counts toward."""
+    ctx = ctx if ctx is not None else asset_exposure.context()
     by_class: dict[str, float] = {}
     for row in rows:
         cls = row.get("asset_class") or "equity"
@@ -121,7 +129,8 @@ def _book_by_class(rows: list[dict], base: str) -> dict[str, float]:
         value = row_base_value(row, base)
         if value <= 0:
             continue
-        by_class[cls] = by_class.get(cls, 0.0) + value
+        for slice_cls, weight in ctx.slices(row, declared=cls):
+            by_class[slice_cls] = by_class.get(slice_cls, 0.0) + value * weight
     return by_class
 
 
@@ -155,7 +164,8 @@ def rebalance_plan(
 
         rows = positions_service.hydrated()
 
-    by_class = _book_by_class(rows, base)
+    ctx = asset_exposure.context()
+    by_class = _book_by_class(rows, base, ctx=ctx)
     current_total = sum(by_class.values())
 
     raw_targets = normalize_targets(_read_profile().get("target_allocation") or {})
@@ -171,6 +181,11 @@ def rebalance_plan(
         "current_total": round(current_total, 2),
         **_untracked_fields(base),
     }
+    lookthrough = ctx.meta()
+    if lookthrough is not None:
+        # Only when at least one fund's disclosed asset mix was actually used — the old
+        # payload (flag off / no usable fund data) never carries the key.
+        base_result["lookthrough"] = lookthrough
 
     if not targets:
         return {

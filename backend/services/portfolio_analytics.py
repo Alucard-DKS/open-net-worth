@@ -22,6 +22,7 @@ import logging
 from backend.core.fx import base_currency
 from backend.db import read_cache
 from backend.models.account import UNTRACKED_HOLDINGS_BAND
+from backend.services import asset_exposure
 from backend.services import cashflow as cashflow_service
 from backend.services import investments_book as investments_book_service
 from backend.services import ledger as ledger_service
@@ -457,7 +458,11 @@ def _holdings_map(rows: list[dict]) -> dict:
 
 def _drift(rows: list[dict], targets: dict[str, float]) -> dict:
     """Actual-vs-target mix of the INVESTMENT book and the trade size that would close each
-    gap — same book as `rebalance._book_by_class`, not the whole portfolio."""
+    gap — same book as `rebalance._book_by_class`, not the whole portfolio. A holding counts
+    toward its economic slices (`asset_exposure`): its own class while `fund_lookthrough` is
+    off, or a CN mutual fund's disclosed equity/bond split while it is on — the same split
+    rebalance sees."""
+    ctx = asset_exposure.context()
     sums: dict[str, float] = {}
     total = 0.0
     for r in rows:
@@ -472,7 +477,8 @@ def _drift(rows: list[dict], targets: dict[str, float]) -> dict:
             or r["asset_class"] in NON_INVESTMENT_CLASSES
         ):
             continue
-        sums[r["asset_class"]] = sums.get(r["asset_class"], 0.0) + r["base_value"]
+        for slice_cls, weight in ctx.slices(r, declared=r["asset_class"]):
+            sums[slice_cls] = sums.get(slice_cls, 0.0) + r["base_value"] * weight
         total += r["base_value"]
 
     has_targets = any(v > 0 for v in (targets or {}).values())

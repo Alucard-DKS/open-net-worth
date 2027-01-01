@@ -97,6 +97,13 @@ from the chat; see [Voice calls](../connectors/voice-calls.md). **Actual Budget*
 by default: see [Import from Actual Budget](actual-budget-import.md). And **Investment accounts valued by
 Brokerage total or Live holdings**: a typed or synced total that holdings are carved out of; see
 [Accounts](accounts.md#investment-and-retirement-accounts-brokerage-total-or-live-holdings).
+**See inside funds and their asset mix** is off by default: it reads each fund's sectors, stock,
+bond and cash mix and top 10 holdings from its price source, and for mainland China funds the
+asset mix, industry split and top 10 holdings their quarterly report discloses, so Allocation,
+Rebalancing and the asset-class risk figures can count them. The top 10 holdings and the
+Chinese industry split are shown only, and money-market funds, funds of funds and funds
+disclosing too little stay in their own class; see
+[Investments](investments.md).
 These are on by default and can be turned off here: Permissions v2, [Web search reads its
 results](../connectors/web-search-reads-results.md), [Lucius decides which Intel news reaches
 you](intel.md#let-lucius-decide-what-reaches-your-phone-experimental), Lucius looking into each

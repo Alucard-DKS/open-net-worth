@@ -544,7 +544,7 @@ class ResolveInstrumentInput(ToolInput):
     asset_subclass: Optional[str] = Field(
         default=None,
         description=(
-            "Wrapper/form: stock|etf|etc|etp|coin|future|physical|reit. Set 'etf'/'etc' for funds while asset_class holds the exposure."
+            "Wrapper/form: stock|etf|etc|etp|mutual_fund|coin|future|physical|reit. Set 'etf'/'etc' for exchange-traded funds, 'mutual_fund' for a mainland OTC fund while asset_class holds the exposure. A bare six-digit mainland fund code auto-resolves through cn_fund when Yahoo cannot price it."
         ),
     )
     price_source: Optional[str] = Field(

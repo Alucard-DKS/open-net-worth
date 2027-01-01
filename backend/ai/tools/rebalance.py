@@ -46,6 +46,8 @@ class GetRebalancePlanInput(ToolInput):
         "remove_positions "
         "mode: 'sell_to_target' (full rebalance, may sell) or 'cash_only' (buys only). "
         "Returns current/target weights, drift, and trade suggestions. "
+        "When fund look-through (fund_lookthrough) is on, a CN mutual fund's class weights "
+        "come from its disclosed asset mix, looked through; trades are still per-class amounts. "
         "No target_allocation set → status='no_targets'. untracked_note: invested money "
         "left out (holdings not entered)."
     ),

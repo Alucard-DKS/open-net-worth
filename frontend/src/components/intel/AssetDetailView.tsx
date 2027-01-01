@@ -51,6 +51,7 @@ import { PeersCard } from './PeersCard'
 import { FundamentalsSnapshot } from './FundamentalsSnapshot'
 import { TechnicalsWidget } from './TechnicalsWidget'
 import { AcquireLotForm } from '../shared/AcquireLotForm'
+import { FundHoldingsCard } from './FundHoldingsCard'
 import { useRailResize } from './useRailResize'
 import { useT } from '../../i18n'
 import { Trans } from '../../i18n/Trans'
@@ -996,6 +997,13 @@ export function AssetDetailView({ instrumentId, seedName, seedTicker }: Props) {
                 kind={asset.asset_class === 'crypto' ? 'crypto' : 'equity'}
               />
             </Panel>
+          )}
+
+          {/* Overview: the fund's own disclosed look-through (asset mix / industry / top
+              holdings) for a mainland OTC fund. Draws nothing when the instrument carries no
+              look-through (non-funds, or a fund with no disclosure yet). */}
+          {activeTab === 'overview' && data.fund_lookthrough && (
+            <FundHoldingsCard lookthrough={data.fund_lookthrough} />
           )}
 
           {/* Overview: news + key issues */}

@@ -89,8 +89,9 @@ version is corrected automatically the next time the app starts.
 Only the **ticker symbols**, six-digit fund codes (and, for crypto, coin names) being priced —
 never balances, holdings, quantities or anything else about your book. The provider sees *"what
 is AAPL worth?"* or *"what is fund 009690's NAV?"*, never *"what does this person own?"*. Market
-quotes go only to Yahoo's and CoinGecko's own addresses; fund NAV lookups go only to Eastmoney's
-`api.fund.eastmoney.com` and `fundsuggest.eastmoney.com`.
+quotes go only to Yahoo's and CoinGecko's own addresses; fund NAV and look-through lookups go
+only to Eastmoney/Fund's public pages (`api.fund.eastmoney.com`, `fundsuggest.eastmoney.com`,
+`fund.eastmoney.com` and `fundf10.eastmoney.com`).
 
 Your CoinGecko key is stored on this machine only, never sent to Lucius or the AI model, and left
 out of exports and sanitised backups.
@@ -125,15 +126,38 @@ It needs no API key and appears as an always-on **Eastmoney Fund NAV** card unde
 - **When it cannot fetch:** the last recorded NAV stays in use with its own NAV date; a miss is
   never shown as zero. Switching an existing manual fund to `cn_fund` keeps its previous manual
   price as a fallback until the first live NAV is saved.
+- **Look-through (See inside funds and their asset mix):** with the experimental **See inside
+  funds and their asset mix** switch on (off by default), the same unofficial Eastmoney/Fund
+  public pages are read for the fund's latest quarterly report: the asset allocation (stock,
+  bond and cash as shares of net assets), the industry split, the 10 biggest holdings and the
+  fund type. For a fund with such a stored disclosure, the data fills the **Fund holdings**
+  card and lets Allocation, Rebalancing and the asset-class risk figures count the fund by its
+  disclosed mix. This is a quarterly disclosure, not a live feed: only the newest report is
+  kept, it can lag, change or be unavailable, and a failed fetch keeps the last good report. The app
+  normally checks about once a month and backs off after a failure; skipped or partial reports
+  have their own re-check timing. Money-market funds and funds of funds are skipped, and some
+  QDII and ETF feeder funds disclose too little to use. The confirmed unit NAV always prices
+  the holding — look-through data never changes a price, an amount, profit and loss or a
+  weight, and a failed look-through never touches the NAV. The top 10 holdings and the Chinese
+  industry classification are shown only: the top 10 are not counted toward single-company
+  concentration and the industry split is not added to the GICS sector bars. With the switch
+  off, nothing is fetched, no fund is looked through, and the **Fund holdings** card isn't shown
+  (even for a report saved earlier).
 - **Scope:** funds that publish a unit NAV. Money-market funds, which report income per 10,000
   units instead, and private or non-public products are not covered.
-- **How to set it:** ask Lucius to resolve or update the instrument with price source `cn_fund`
-  and the six-digit fund code — for example *"set fund 009690 to price source cn_fund"*. The
-  instruments API does the same: `POST /api/instruments/resolve` with
+- **How to set it:** enter the six-digit fund code when adding a holding, or ask Lucius to
+  resolve it. A bare six-digit code the ordinary ticker lookup cannot price is confirmed
+  through `cn_fund` and saved with `asset_class` as its economic exposure (usually `equity`)
+  and `asset_subclass="mutual_fund"`. If the same digits are also a listed stock ticker, use
+  the exchange suffix for the stock or pass the fund hint explicitly
+  (`asset_subclass="mutual_fund"` or `price_source="cn_fund"`). Re-binding an existing
+  instrument to `cn_fund` sets its wrapper to `mutual_fund` as well. The instruments API
+  accepts the same explicit route: `POST /api/instruments/resolve` with
   `{"query":"009690","asset_class":"equity","asset_subclass":"mutual_fund","price_source":"cn_fund","price_source_id":"009690"}`.
 - **Data note:** this is a free public page interface, not a licensed market-data feed. Coverage,
   timeliness and availability depend on the provider and it may change; verify against the fund
-  manager's official NAV notice when it matters.
+  manager's official NAV notice when it matters. A fund's look-through is the periodic report's
+  figures, not an intraday estimate or a complete holdings list.
 
 For intraday estimates, guaranteed service levels or commercial redistribution, use a licensed
 fund-data vendor rather than this free source.

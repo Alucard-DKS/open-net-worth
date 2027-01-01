@@ -991,6 +991,61 @@ def test_top_level_keys_present(isolated):
     assert required <= set(detail.keys())
 
 
+def test_fund_lookthrough_is_none_without_disclosure(isolated):
+    """Every detail carries `fund_lookthrough`; a non-fund (or undisclosed fund) reads None."""
+    InstrumentStore().bulk_insert([_inst(isolated["tmp_path"])])
+    PositionStore().bulk_insert([])
+    _write_accounts([_acct()])
+
+    detail = read_asset_detail("inst-1")
+    assert "fund_lookthrough" in detail
+    assert detail["fund_lookthrough"] is None
+
+
+def test_fund_lookthrough_reads_the_instrument_disclosure(isolated):
+    """The asset detail passes the instrument's stored look-through through untouched — the
+    fund-holdings card's data source. Synthetic values only."""
+    lookthrough = {
+        "source": "eastmoney_fund",
+        "fetched_at": "2027-01-02T00:00:00+00:00",
+        "as_of": "2026-09-30",
+        "skipped": None,
+        "asset_mix": {
+            "basis": "nav",
+            "as_of": "2026-09-30",
+            "weights": {"equity": 0.5, "bond": 0.45, "cash": 0.05},
+            "gross": 1.0,
+            "leveraged": False,
+            "other": 0.0,
+        },
+        "top_holdings": [{"symbol": "000000", "market": "SH", "name": "示例公司", "weight": 0.05}],
+        "top_holdings_as_of": "2026-09-30",
+        "top_holdings_kind": "top10",
+        "top_holdings_covered": 0.05,
+    }
+    inst = {
+        **_inst(
+            isolated["tmp_path"],
+            symbol="000000",
+            name="示例基金",
+            price_source="cn_fund",
+            price_source_id="000000",
+        ),
+        "asset_subclass": "mutual_fund",
+        "quote_currency": "CNY",
+        "lookthrough": lookthrough,
+    }
+    InstrumentStore().bulk_insert([inst])
+    PositionStore().bulk_insert([])
+    _write_accounts([_acct()])
+
+    detail = read_asset_detail("inst-1")
+    assert detail["fund_lookthrough"] == lookthrough
+    # The existing asset block is untouched by the additive field.
+    assert detail["asset"]["symbol"] == "000000"
+    assert detail["asset"]["asset_class"] == "equity"
+
+
 def test_service_module_does_not_import_ai_or_monitoring():
     """The service module must never import ai or monitoring (import-linter contract)."""
     import importlib

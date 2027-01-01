@@ -122,9 +122,21 @@ interface PortfolioRowsResponse {
   fx: Record<string, number>
 }
 
-// Fire the sector backfill at most once per session (the endpoint itself is idempotent; this
-// just avoids re-POSTing every 60s refresh). Module-scoped so it survives re-renders.
+// Fire the sector/fund-disclosure backfill at most once per session (the endpoint itself is
+// idempotent and the backend decides what is due; this just avoids re-POSTing every 60s
+// refresh). Module-scoped so it survives re-renders.
 let sectorsEnrichTried = false
+
+/** Whether a portfolio read should ask the server to enrich instruments: an equity with no
+ *  GICS sector yet, or a mainland OTC fund (whose look-through disclosure is refreshed by the
+ *  same endpoint, with the server's own expiry/cooldown deciding whether it actually fetches). */
+export function shouldTriggerEnrich(
+  rows: ReadonlyArray<Pick<ComputedRow, 'asset_class' | 'sector' | 'asset_subclass'>>,
+): boolean {
+  return rows.some(
+    (r) => (r.asset_class === 'equity' && !r.sector) || r.asset_subclass === 'mutual_fund',
+  )
+}
 
 // ── Cold start: paint first, price second (2026-07-31) ───────────────────────
 //
@@ -244,9 +256,10 @@ export function usePortfolio(): PortfolioState {
           invalidateQueryCache((key) => key === NET_WORTH_KEY || key === NETWORTH_STATS_KEY)
         }
 
-        // One-shot: backfill GICS sectors for the concentration risk lens, then refresh so the
-        // newly-classified rows flow in. Skipped once every equity already carries a sector.
-        if (!sectorsEnrichTried && data.rows.some((r) => r.asset_class === 'equity' && !r.sector)) {
+        // One-shot: backfill GICS sectors (and a mainland OTC fund's disclosed look-through,
+        // refreshed by the same endpoint) then refresh so the newly-classified rows flow in.
+        // Skipped once every equity already carries a sector and no OTC fund is held.
+        if (!sectorsEnrichTried && shouldTriggerEnrich(data.rows)) {
           sectorsEnrichTried = true
           const { authFetch } = await import('../api/client')
           authFetch('/api/instruments/enrich-sectors', { method: 'POST' })

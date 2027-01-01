@@ -23,9 +23,9 @@ from datetime import date
 from backend.core.errors import MissingFxRateError
 from backend.core.fx import base_currency
 from backend.core.user_time import user_today
+from backend.services import asset_exposure, untracked_holdings
 from backend.services import portfolio_rows as portfolio_rows_service
 from backend.services import profile as profile_service
-from backend.services import untracked_holdings
 from backend.services.classification import FUND_SUBCLASSES
 from backend.services.rebalance import DRIFT_FLAG_PP
 
@@ -196,18 +196,31 @@ def _merge_by_instrument(rows: list[dict], grand: float) -> list[dict]:
     return merged
 
 
-def _sections(rows: list[dict], grand: float, targets: dict[str, float]) -> list[dict]:
+def _sections(
+    rows: list[dict],
+    grand: float,
+    targets: dict[str, float],
+    ctx: asset_exposure.ExposureContext | None = None,
+) -> list[dict]:
     """Per-asset-class subtotals, their share of the book, and the trade that would close the
     gap to target — the same `drift_pp`/`trade_base` formula as `portfolio_analytics._drift`,
     over this book's total rather than the whole portfolio (MATH-38: a caller that rounds
     `current_pct`/`target_pct` to whole points before sizing a trade compounds the rounding
     into real money — `trade_base` is computed here, at full precision, so no caller has to)."""
-    by_class: dict[str, list[dict]] = {}
+    ctx = ctx if ctx is not None else asset_exposure.context()
+    by_class: dict[str, dict] = {}
     for r in rows:
-        by_class.setdefault(r["cls"], []).append(r)
+        # A row contributes to each of its economic slices (`asset_exposure`): its declared
+        # class while `fund_lookthrough` is off, or a CN fund's disclosed equity/bond split
+        # while it is on. One fund can therefore key more than one section (`row_keys` may
+        # repeat); the subtotals still add up to `grand` because every row's weights sum to 1.
+        for cls, weight in ctx.slices(r, declared=r["cls"]):
+            bucket = by_class.setdefault(cls, {"total": 0.0, "row_keys": []})
+            bucket["total"] += r["value"] * weight
+            bucket["row_keys"].append(r["row_key"])
     sections = []
-    for cls, members in by_class.items():
-        subtotal = round(sum(m["value"] for m in members), 2)
+    for cls, bucket in by_class.items():
+        subtotal = round(bucket["total"], 2)
         current_pct = round((subtotal / grand) * 100, 4) if grand else 0.0
         # `targets` is a FRACTION 0-1 (profile.normalize_target_allocation) — scale to
         # a percent to compare against `current_pct`, same as rebalance.py does.
@@ -221,7 +234,7 @@ def _sections(rows: list[dict], grand: float, targets: dict[str, float]) -> list
                 "target_pct": target_pct,
                 "drift_pp": drift_pp,
                 "trade_base": round((-drift_pp / 100) * grand, 2),
-                "row_keys": [m["row_key"] for m in members],
+                "row_keys": bucket["row_keys"],
             }
         )
     sections.sort(key=lambda s: s["subtotal"], reverse=True)
@@ -493,7 +506,8 @@ def investments_book(
     total_pl = round(sum(r["pl"] for r in rows if r["pl"] is not None), 2)
     movers = sorted(rows, key=lambda r: abs(r["day_pct"]), reverse=True)[:MOVERS_LIMIT]
     concentration = _concentration(merged, grand, guideline)
-    sections = _sections(rows, grand, targets)
+    ctx = asset_exposure.context()
+    sections = _sections(rows, grand, targets, ctx)
 
     out = {
         "base_currency": base,
@@ -538,6 +552,11 @@ def investments_book(
             for s in sections
         ],
     }
+    lookthrough = ctx.meta()
+    if lookthrough is not None:
+        # Only when at least one fund's disclosed asset mix was actually used — the old
+        # payload (flag off / no usable fund data) never carries the key.
+        out["lookthrough"] = lookthrough
     excluded = untracked_holdings.untracked_excluded(projection["rows"])
     if excluded is not None:
         # A Brokerage total account's untracked part: invested, but in no known class, so it is

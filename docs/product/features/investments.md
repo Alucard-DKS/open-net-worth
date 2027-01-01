@@ -6,7 +6,7 @@ order: 90
 audience: [user]
 status: stable
 related: [features/equity-compensation, features/accounts, concepts/net-worth, concepts/base-currency-and-fx, concepts/positions-lots-and-cost-basis]
-keywords: [investments, holdings, add holding, buy, sell, dividends, options, portfolio, performance, twr, mwr, rebalance, lots, private equity, crowdfunding, crowdcube, seedrs, startup shares, angel investment]
+keywords: [investments, holdings, add holding, buy, sell, dividends, options, portfolio, performance, twr, mwr, rebalance, lots, private equity, crowdfunding, crowdcube, seedrs, startup shares, angel investment, fund look-through, asset mix, otc fund]
 ---
 
 # Investments
@@ -115,7 +115,7 @@ its shares as a lot, which you correct or remove under **Acquisition lots**.
 |---|---|
 | **Holdings** | One row per holding: value, weight, profit/loss, price and today's move. US-listed companies and major coins show their logo and gold funds show gold bars; other funds and everything else show their ticker on a colour. Turn logos off under **Settings → Appearance → Company logos**. Filter by asset class or account, group by class, account or currency, and click a row to open the asset's page (chart, news, and **Position** with every lot). |
 | **Watchlists** | The tickers on your [Intel](intel.md) watchlists, as cards or a table. In the iPhone app each name shows its price and today's move, its line and move over 30 days, and a line saying why it needs a look when there is a reason: it is in your buy zone, near one of your price alerts, about to report earnings, near its 52-week high or low, or trading far more than usual. **Reorder** in the watchlist's menu there changes the order of your watchlists and of the names in each; the web shows the same order. |
-| **Analysis** | **Allocation** (it becomes **Allocation vs target**, with target markers and drift, once you set a mix with **Set targets**; until then it shows no target), **Sector & geography** (its **Region** view looks through a fund: once a fund's breakdown is saved, for example by asking Lucius to set its regions, the fund is spread across those regions instead of being placed where it is listed; a holding the app can't place shows as **Unmapped**), **Concentration & risk** (set your **Single-name guideline** under **Risk settings**; a diversified fund such as an all-world index ETF is not one company, so it is never flagged; the **20%** guideline is a default, and the Dashboard's note states the share instead of telling you to trim) and **Rebalancing**, which proposes trades toward your target. **Place with Lucius** opens the chat with those trades typed in (nothing is sent until you send it); Lucius can place them through a connected brokerage, asking you to confirm each order, or you can place them yourself. On a wide screen this sits beside Holdings instead of being a separate tab. |
+| **Analysis** | **Allocation** (it becomes **Allocation vs target**, with target markers and drift, once you set a mix with **Set targets**; until then it shows no target), **Sector & geography** (its **Region** view looks through a fund: once a fund's breakdown is saved, for example by asking Lucius to set its regions, the fund is spread across those regions instead of being placed where it is listed; a holding the app can't place shows as **Unmapped**), **Concentration & risk** (set your **Single-name guideline** under **Risk settings**; a diversified fund such as an all-world index ETF is not one company, so it is never flagged; the **20%** guideline is a default, and the Dashboard's note states the share instead of telling you to trim) and **Rebalancing**, which proposes trades toward your target. With **See inside funds and their asset mix** on, Allocation and Rebalancing count a mainland China fund by the asset mix its quarterly report discloses, and label the figures **Look-through basis (includes what the funds hold)** with **Data as of …** (see below). **Place with Lucius** opens the chat with those trades typed in (nothing is sent until you send it); Lucius can place them through a connected brokerage, asking you to confirm each order, or you can place them yourself. On a wide screen this sits beside Holdings instead of being a separate tab. |
 | **Performance** | **TWR** (time-weighted — your investment choices alone), **MWR** (money-weighted — includes when you added or withdrew money) and **Period gain**, with a chart you can compare against a benchmark. Pick the range above the chart (1M, 3M, 6M, YTD, 1Y, 3Y, 5Y or All); this device remembers it. Point at the chart (tap or drag on a phone; focus it and use ← → on a keyboard) to read a date: your cumulative return, the benchmark's, and the difference in points. Returns over a year or more are annualized. When your price history is shorter than the range, the figures cover what there is and say since when. A holding with no price on some days is never counted as zero: one bought before its price history starts counts at what you paid until its first price, and one you price by hand counts at what you paid until your last purchase of it, then at its manual price. A note under the chart names those holdings. Buying, selling and adding money never count as a gain or a loss, here or in the risk figures. A holding you added without a purchase date counts from the first day of your ledger. |
 | **Income** | Recent dividends and interest, where your income comes from, whether it's growing, and **Upcoming payments**. |
 | **Activity** | Every buy, sale, dividend and transfer, filterable by type and date range, with search. |
@@ -135,9 +135,11 @@ neither line includes currency moves, and the comparison is like for like.
 
 ### Seeing inside your funds (experimental)
 
-Turn on **See inside funds** under **Settings → Developer → Experimental** and the app reads what
-each of your funds holds from its price source: its sectors, its mix of stocks, bonds and cash,
-and its 10 biggest holdings. It refreshes them about once a month.
+Turn on **See inside funds and their asset mix** under **Settings → Developer → Experimental**
+and the app reads what each of your funds holds from its price source.
+
+**Exchange-traded funds.** It reads the fund's sectors, its mix of stocks, bonds and cash, and
+its 10 biggest holdings from Yahoo Finance, and refreshes them about once a month.
 
 - **Sector & geography → Sector** spreads each fund across its sectors, so a book that is mostly
   technology through ETFs says so. A line under the bars says how much of your book was looked
@@ -155,6 +157,39 @@ and its 10 biggest holdings. It refreshes them about once a month.
 - Leveraged and inverse funds aren't looked through: what they hold doesn't say which way they
   move. Regions aren't fetched; a fund's regions come from a look-through you save, or from where
   it is listed.
+
+**Mainland China public open-end funds.** With the switch on, for a fund priced by the built-in
+`cn_fund` source, the app reads the latest quarterly report from Eastmoney/Fund's public pages:
+the fund's mix of stocks, bonds and cash (as shares of its net assets), its industry split, and
+its 10 biggest holdings. It normally checks about once a month (the report itself is published
+quarterly), backs off after a failed fetch, and keeps the last good report.
+
+- **Allocation and Rebalancing** count the fund by the disclosed mix instead of its declared
+  class: its stock and bond exposure are spread across those two classes, so a mixed fund no
+  longer looks like a pure equity fund. When at least one fund is counted this way, the figures
+  are labelled **Look-through basis (includes what the funds hold)** and show **Data as of …**
+  for the latest report. The fund's internal cash is left out of the allocation and the rest is
+  scaled to the fund's value; when the disclosed shares add up to more than the fund's net
+  assets (leverage), they are scaled back to the fund's value; when too little is disclosed or
+  the numbers don't add up, the fund counts by its own declared class as before. The fund's
+  whole value is still counted once, so amounts, profit and loss and weights don't change, the
+  Overview's all-net-worth allocation and its history still use each fund's own class, and
+  Rebalancing still proposes amounts per asset class.
+- **Fund holdings** (on a mainland fund's page, in its asset detail) shows **Asset allocation**
+  (as reported, as a % of the fund's net asset value — not normalised, so the figures can total
+  more than 100%), **Industry breakdown**, **Top 10 holdings**, **Source: fund periodic
+  reports**, **Data as of …**, the not-disclosed share, the gross exposure when the fund is
+  leveraged, and the reason when a report is skipped or has no usable breakdown: money-market
+  funds and funds of funds aren't looked through, and some QDII and ETF feeder funds disclose
+  too little. It appears only for a mainland fund while the switch is on and the fund has a
+  disclosed report; before a report is available, for a holding that isn't a fund, or with the
+  switch off it isn't shown (even if a report was saved earlier). The top 10 are only part of
+  the fund and the report can lag a quarter. The industry breakdown is the Chinese
+  classification as reported, not GICS: it isn't added to the GICS sector bars (a mainland fund
+  keeps its own sector there), and the top 10 aren't counted toward single-company
+  concentration.
+- With the switch off, every fund counts by its own classification and the **Fund holdings**
+  card isn't shown, as before.
 
 ## Options
 
@@ -213,6 +248,11 @@ The app records the trade and takes no view on how it's taxed.
   isn't broken into holdings — add holdings to rebalance it"). With no holdings entered at all,
   Holdings says **No holdings entered yet** and names the amount. See
   [Accounts](accounts.md#investment-and-retirement-accounts-brokerage-total-or-live-holdings).
+- **See inside funds changes the mix, not the money.** A fund counted by the disclosed asset mix
+  is still one holding worth the same: its amount, profit and loss and weight don't move, the
+  Overview's all-net-worth allocation and its history keep the fund's own class, and
+  Rebalancing still proposes amounts per asset class. The mix is only as current as the fund's
+  last quarterly report, and a fund whose disclosure is too thin counts by its own class.
 - **Performance starts at your oldest purchase date.** A holding's buy date counts even when it
   has no matching transaction (for example, holdings imported with their dates), so the history
   goes back to it.

@@ -201,3 +201,48 @@ def test_invalid_mode_falls_back_to_sell_to_target(monkeypatch):
     plan = rb.rebalance_plan(rows=rows, mode="nonsense")
     assert plan["mode"] == "sell_to_target"
     assert any(t["direction"] == "sell" for t in plan["trades"])
+
+
+# ── fund look-through (flag `fund_lookthrough`) ──────────────────────────────
+
+
+@pytest.mark.flags(fund_lookthrough=True)
+def test_look_through_splits_a_cn_fund_by_its_disclosed_asset_mix(monkeypatch, db_isolated):
+    from backend.db.instrument_store import InstrumentStore
+
+    store = InstrumentStore()
+    fund = store.create(
+        {
+            "symbol": "000000",
+            "name": "ACME Fund",
+            "asset_class": "equity",
+            "price_source": "cn_fund",
+            "price_source_id": "000000",
+        }
+    )
+    store.update_by_id(
+        fund["id"],
+        {
+            "lookthrough": {
+                "source": "eastmoney_fund",
+                "skipped": None,
+                "as_of": "2026-09-30",
+                "asset_mix": {"weights": {"equity": 0.3, "bond": 0.7, "cash": 0.0}},
+            }
+        },
+    )
+    _set_targets(monkeypatch, {"equity": 0.5, "bond": 0.5})
+    rows = [
+        {**_row("equity", 1000), "instrument_id": fund["id"]},
+        _row("bond", 1000),
+    ]
+    plan = rb.rebalance_plan(rows=rows)
+    assert plan["lookthrough"] == {"funds": 1, "as_of": "2026-09-30"}
+    by_cls = {a["asset_class"]: a for a in plan["allocations"]}
+    assert by_cls["equity"]["current_value"] == pytest.approx(300.0)
+    assert by_cls["bond"]["current_value"] == pytest.approx(1700.0)
+    trades = {t["asset_class"]: t for t in plan["trades"]}
+    assert trades["equity"]["direction"] == "buy"
+    assert trades["equity"]["amount"] == pytest.approx(700.0)
+    assert trades["bond"]["direction"] == "sell"
+    assert trades["bond"]["amount"] == pytest.approx(700.0)

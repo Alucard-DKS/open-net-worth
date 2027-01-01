@@ -73,6 +73,18 @@ export interface BookRow {
   _raw: ComputedRow
 }
 
+export const MUTUAL_FUND_HOLDING_TYPE = 'mutual_fund'
+
+/** The type a holding is shown/filtered under in the Holdings tab.
+ *
+ * A mainland OTC fund is a fund wrapper first, whatever its economic exposure; every
+ * other row keeps its asset class. Asset-class grouping and allocation still use `cls`
+ * (economic exposure), never this display type.
+ */
+export function holdingTypeOf(r: Pick<BookRow, 'cls' | 'sub'>): string {
+  return r.sub === MUTUAL_FUND_HOLDING_TYPE ? MUTUAL_FUND_HOLDING_TYPE : r.cls
+}
+
 export interface BookSection {
   cls: string
   tgt: number | null
@@ -122,12 +134,23 @@ export interface DerivedBook extends Book {
   /** Brokerage total accounts' holdings not entered yet — invested, but left out of every
    *  figure above (the server says how much). Null when there is none, or the flag is off. */
   untracked: UntrackedExcluded | null
+  /** The server's look-through disclosure summary, present ONLY when at least one fund's
+   *  disclosed asset mix was used (flag `fund_lookthrough`) — display-only; the figures in
+   *  `alloc` already carry it. Absent means: show no look-through note. */
+  lookthrough?: { funds: number; as_of?: string | null }
 }
 
 /** The server's `untracked_excluded`, or null when nothing was left out. */
 function untrackedOf(server: { untracked_excluded?: UntrackedExcluded } | null) {
   const u = server?.untracked_excluded
   return u && u.accounts.length > 0 ? u : null
+}
+
+/** The server's look-through summary, or undefined when no fund was looked through. */
+function lookthroughOf(server: { lookthrough?: { funds: number; as_of?: string | null } } | null) {
+  const lt = server?.lookthrough
+  if (!lt || !(lt.funds > 0)) return undefined
+  return { funds: lt.funds, as_of: lt.as_of ?? null }
 }
 
 // ── Server → BookRow ───────────────────────────────────────────────────────
@@ -208,6 +231,7 @@ export function useInvestmentsBook(invRows: ComputedRow[]): DerivedBook {
         pctOfPortfolio: 0,
         portfolioTotal: 0,
         untracked: untrackedOf(server),
+        lookthrough: lookthroughOf(server),
       }
     }
 
@@ -265,6 +289,7 @@ export function useInvestmentsBook(invRows: ComputedRow[]): DerivedBook {
       /** One row per instrument — the cross-account sum happens on the server. */
       mergedRows: server.merged_rows.map((r) => toBookRow(r, rawByKey)),
       untracked: untrackedOf(server),
+      lookthrough: lookthroughOf(server),
     } as DerivedBook
   }, [server, invRows, loading])
 }

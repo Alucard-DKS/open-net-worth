@@ -3,6 +3,9 @@ import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  MUTUAL_FUND_HOLDING_TYPE,
+  buildGroups,
+  holdingTypeOf,
   mergeByInstrument,
   shouldMergeAcrossAccounts,
   useInvestmentsBook,
@@ -10,6 +13,25 @@ import {
   type BookRow,
 } from './useInvestmentsBook'
 import type { InvestedBook, PortfolioAnalytics } from '../../../types/aggregates'
+
+describe('holdingTypeOf — holding-type filter vs economic exposure', () => {
+  it('shows a mainland OTC fund as a fund whatever its economic exposure', () => {
+    expect(holdingTypeOf({ cls: 'equity', sub: 'mutual_fund' })).toBe(MUTUAL_FUND_HOLDING_TYPE)
+    expect(holdingTypeOf({ cls: 'bond', sub: 'mutual_fund' })).toBe(MUTUAL_FUND_HOLDING_TYPE)
+  })
+
+  it('keeps stocks and exchange-traded funds on their asset class', () => {
+    expect(holdingTypeOf({ cls: 'equity', sub: 'stock' })).toBe('equity')
+    expect(holdingTypeOf({ cls: 'equity', sub: 'etf' })).toBe('equity')
+    expect(holdingTypeOf({ cls: 'crypto', sub: 'coin' })).toBe('crypto')
+  })
+
+  it('leaves asset-class grouping on the economic exposure', () => {
+    const fund = row({ cls: 'equity', sub: 'mutual_fund', value: 1000 })
+    const groups = buildGroups([fund], 'asset_class', 1000)
+    expect(groups.map((g) => g.key)).toEqual(['equity'])
+  })
+})
 
 const { usePortfolioAnalytics } = vi.hoisted(() => ({ usePortfolioAnalytics: vi.fn() }))
 vi.mock('../../../hooks/serverState', () => ({ usePortfolioAnalytics }))
@@ -230,5 +252,78 @@ describe('sortRows — an unknown P&L sorts last in either direction', () => {
     expect(sortRows(rows, 'pl', 1).map((r) => r.rowKey)).toEqual(['loss', 'gain', 'unk'])
     expect(sortRows(rows, 'plpct', -1).map((r) => r.rowKey)).toEqual(['gain', 'loss', 'unk'])
     expect(sortRows(rows, 'plpct', 1).map((r) => r.rowKey)).toEqual(['loss', 'gain', 'unk'])
+  })
+})
+
+describe('useInvestmentsBook — look-through metadata (display-only)', () => {
+  it('maps the server look-through summary and leaves the server trade figures untouched', () => {
+    usePortfolioAnalytics.mockReturnValue({
+      data: {
+        book: invBook({ lookthrough: { funds: 2, as_of: '2026-09-30' } }),
+      } as PortfolioAnalytics,
+      initialLoading: false,
+    })
+
+    const { result } = renderHook(() => useInvestmentsBook([]))
+
+    expect(result.current.lookthrough).toEqual({ funds: 2, as_of: '2026-09-30' })
+    // Nothing recomputed: the rounded display percents sit beside the server's own drift/trade.
+    expect(result.current.alloc).toEqual([
+      { cls: 'equity', cur: 33, tgt: 29, driftPp: 3.2, tradeBase: -32_000 },
+    ])
+  })
+
+  it('keeps a date-less summary as as_of null (the Allocation/Rebalance note then omits the date)', () => {
+    usePortfolioAnalytics.mockReturnValue({
+      data: { book: invBook({ lookthrough: { funds: 1 } }) } as PortfolioAnalytics,
+      initialLoading: false,
+    })
+
+    const { result } = renderHook(() => useInvestmentsBook([]))
+
+    expect(result.current.lookthrough).toEqual({ funds: 1, as_of: null })
+  })
+
+  it('omits lookthrough when the server sent none (flag off, or every fund fell back)', () => {
+    usePortfolioAnalytics.mockReturnValue({
+      data: { book: invBook() } as PortfolioAnalytics,
+      initialLoading: false,
+    })
+
+    const { result } = renderHook(() => useInvestmentsBook([]))
+
+    expect(result.current.lookthrough).toBeUndefined()
+  })
+
+  it('omits lookthrough when the server summary reports zero funds', () => {
+    usePortfolioAnalytics.mockReturnValue({
+      data: {
+        book: invBook({ lookthrough: { funds: 0, as_of: null } }),
+      } as PortfolioAnalytics,
+      initialLoading: false,
+    })
+
+    const { result } = renderHook(() => useInvestmentsBook([]))
+
+    expect(result.current.lookthrough).toBeUndefined()
+  })
+
+  it('still maps the summary on an empty book', () => {
+    usePortfolioAnalytics.mockReturnValue({
+      data: {
+        book: invBook({
+          empty: true,
+          grand: 0,
+          rows: [],
+          sections: [],
+          lookthrough: { funds: 1, as_of: '2026-09-30' },
+        }),
+      } as PortfolioAnalytics,
+      initialLoading: false,
+    })
+
+    const { result } = renderHook(() => useInvestmentsBook([]))
+
+    expect(result.current.lookthrough).toEqual({ funds: 1, as_of: '2026-09-30' })
   })
 })

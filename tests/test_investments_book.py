@@ -746,3 +746,70 @@ def test_stress_drop_reads_the_profile_and_falls_back_to_the_default():
     assert stress_drop({"risk_stress_drop_pct": 15}) == 15.0
     assert stress_drop({}) == 30.0
     assert stress_drop({"risk_stress_drop_pct": "x"}) == 30.0
+
+
+# ── fund look-through (flag `fund_lookthrough`) ──────────────────────────────
+
+
+@pytest.mark.flags(fund_lookthrough=True)
+def test_sections_look_through_a_cn_fund_and_report_the_asset_mix(
+    monkeypatch, db_isolated, fx_rates
+):
+    from backend.db.instrument_store import InstrumentStore
+    from backend.db.position_store import PositionStore
+    from backend.services import accounts as accounts_service
+    from backend.services import prices as prices_service
+
+    fx_rates(extra={"CNY": 1.0})
+    monkeypatch.setattr(
+        prices_service, "fetch_live", lambda *a, **k: {"prices": {"000000": 1.0}, "fx": {}}
+    )
+    account = accounts_service.create_account(
+        {
+            "name": "ACME Broker",
+            "kind": "asset",
+            "type": "investment",
+            "currency": "SGD",
+            "initial_balance": 0.0,
+            "initial_balance_date": "2026-01-01",
+        }
+    )
+    store = InstrumentStore()
+    fund = store.create(
+        {
+            "symbol": "000000",
+            "name": "ACME Fund",
+            "asset_class": "equity",
+            "price_source": "cn_fund",
+            "price_source_id": "000000",
+        }
+    )
+    fund = store.update_by_id(
+        fund["id"],
+        {
+            "lookthrough": {
+                "source": "eastmoney_fund",
+                "skipped": None,
+                "as_of": "2026-09-30",
+                "asset_mix": {"weights": {"equity": 0.3, "bond": 0.7, "cash": 0.0}},
+            }
+        },
+    )
+    PositionStore().create(
+        {
+            "instrument_id": fund["id"],
+            "account_id": account["id"],
+            "quantity": 1000,
+            "cost_basis": 1.0,
+            "cost_currency": "CNY",
+            "bucket": "liquid",
+        }
+    )
+
+    book = investments_book(base="SGD")
+    assert book["lookthrough"] == {"funds": 1, "as_of": "2026-09-30"}
+    assert book["grand"] == pytest.approx(1000.0, abs=0.02)
+    by_cls = {s["cls"]: s for s in book["sections"]}
+    assert by_cls["equity"]["subtotal"] == pytest.approx(300.0, abs=0.02)
+    assert by_cls["bond"]["subtotal"] == pytest.approx(700.0, abs=0.02)
+    assert sum(s["subtotal"] for s in book["sections"]) == pytest.approx(book["grand"], abs=0.02)

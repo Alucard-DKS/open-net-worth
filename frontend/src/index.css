@@ -15482,6 +15482,162 @@ body.hide-amounts .mask * {
     }
   }
 
+  /* ── Fund holdings card (a fund's disclosed look-through, on Overview) ── */
+
+  .asd-fh-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .asd-fh-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--faint);
+  }
+
+  .asd-fh-sec {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+
+  .asd-fh-sub {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .asd-fh-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .asd-fh-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+
+  .asd-fh-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2.5px;
+    flex: none;
+  }
+
+  .asd-fh-row-label {
+    min-width: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .asd-fh-row-pct {
+    margin-left: auto;
+    flex: none;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .asd-fh-caption {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .asd-fh-note {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--warn);
+  }
+
+  .asd-fh-skip {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .asd-fh-warn {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--warn);
+  }
+
+  .asd-fh-top-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .asd-fh-top-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+
+  .asd-fh-top-row--head {
+    font-size: var(--text-2xs);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  .asd-fh-top-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .asd-fh-top-nm {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .asd-fh-top-code {
+    font-size: var(--text-2xs);
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .asd-fh-top-pct {
+    flex: none;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .asd-fh-cover {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .asd-fh-disclaimer {
+    margin: 0;
+    font-size: var(--text-2xs);
+    line-height: 1.45;
+    color: var(--faint);
+  }
+
   /* ── Holdings table: tappable symbol/name cell ── */
 
   .hold-intel-name-btn {

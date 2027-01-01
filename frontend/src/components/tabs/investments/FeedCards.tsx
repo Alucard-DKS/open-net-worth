@@ -139,7 +139,8 @@ export function FeedCards({
 
             {g.rows.map((r) => {
               const dir = r.day > 0 ? 'up' : r.day < 0 ? 'down' : 'flat'
-              const badge = WRAP[r.sub]
+              const badge =
+                r.sub === 'mutual_fund' ? t('shared.holdings.wrapper.fund') : WRAP[r.sub]
               // A merged (multi-account) row has no single POSITION to hang a mention on — but
               // it's still one SECURITY. "Ask Lucius about this" stays meaningful, re-anchored
               // to the instrument (mention type "instrument", ref: instrument_id) below.

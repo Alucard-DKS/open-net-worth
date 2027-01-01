@@ -18,7 +18,7 @@ import logging
 from datetime import datetime, timezone
 
 from backend.core.ids import new_id
-from backend.services import investments_book
+from backend.services import asset_exposure, investments_book
 from backend.services.classification import classify_instrument
 from backend.services.fx_cache import load_fx_cache
 from backend.services.positions import hydrated as hydrated_positions
@@ -147,9 +147,23 @@ def _sector_groups(projected: list[dict]) -> dict[str, tuple[float, list[str]]]:
 def _class_and_sector(projected: list[dict], grand: float, thresholds: dict) -> list[dict]:
     out = []
     thr = thresholds["class_pct"]
-    for ac, (bv, iids) in grouped(
-        projected, lambda p: (p.get("asset_class") or "equity").lower()
-    ).items():
+    # Each holding counts toward its economic slices (`asset_exposure`): its declared class
+    # alone while `fund_lookthrough` is off, or a CN fund's disclosed equity/bond split while
+    # it is on — the same split rebalance and drift see. One fund can add to two classes.
+    ctx = asset_exposure.context()
+    classes: dict[str, tuple[float, list[str]]] = {}
+    for p in projected:
+        declared = (p.get("asset_class") or "equity").lower()
+        iid = p.get("instrument_id") or ""
+        for ac, weight in ctx.slices(p, declared=declared):
+            if not ac:
+                continue
+            value, iids = classes.get(ac, (0.0, []))
+            classes[ac] = (
+                value + p["base_value"] * weight,
+                iids if iid in iids else [*iids, iid],
+            )
+    for ac, (bv, iids) in classes.items():
         pct = share_pct(bv, grand)
         if pct > thr:
             out.append(

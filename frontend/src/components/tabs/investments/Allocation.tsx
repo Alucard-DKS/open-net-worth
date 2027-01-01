@@ -7,6 +7,7 @@ import { EntityRow } from '../../../lucius/EntityRow'
 import type { DerivedBook } from './useInvestmentsBook'
 import { Button } from '../../ui'
 import { UntrackedSlice } from './UntrackedHoldings'
+import { LookthroughNote, type LookthroughSummary } from './LookthroughNote'
 import { useT } from '../../../i18n'
 
 function clsDisplayName(cls: string): string {
@@ -23,6 +24,8 @@ interface Props {
   alloc: AllocRow[]
   d: DerivedBook
   onSaveTargets?: (targets: Record<string, number>) => void
+  /** Present only when the server's book used fund look-through — display-only note. */
+  lookthrough?: LookthroughSummary | null
 }
 
 function clsColor(cls: string): string {
@@ -49,7 +52,7 @@ function Card({
   )
 }
 
-export function Allocation({ alloc, d, onSaveTargets }: Props) {
+export function Allocation({ alloc, d, onSaveTargets, lookthrough }: Props) {
   const t = useT()
   // Drift (pp) at/above which a class is flagged "off target" — the server's ONE constant
   // (rebalance.DRIFT_FLAG_PP), never a number of our own (MATH-37).
@@ -70,6 +73,7 @@ export function Allocation({ alloc, d, onSaveTargets }: Props) {
   if (editing) {
     return (
       <Card title={t('investments.allocation.adjustTitle')}>
+        <LookthroughNote lookthrough={lookthrough} />
         <div className="mk-tgt-edit">
           {alloc.map((a) => (
             <div className="mk-tgt-erow" key={a.cls}>
@@ -135,6 +139,7 @@ export function Allocation({ alloc, d, onSaveTargets }: Props) {
         </button>
       }
     >
+      <LookthroughNote lookthrough={lookthrough} />
       <div className="mk-alloc">
         {alloc.map((a) => {
           const drift = a.cur - a.tgt

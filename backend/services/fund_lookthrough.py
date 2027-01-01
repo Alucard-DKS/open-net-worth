@@ -30,6 +30,9 @@ from backend.services.sector_names import canonical_sector
 _log = logging.getLogger(__name__)
 
 SOURCE = "yahoo"
+# `cn_fund` disclosures live in `cn_fund_lookthrough`; the same choke stores both fetched
+# shapes, while a person's own map always goes to `constituents`.
+ALLOWED_SOURCES = frozenset({SOURCE, "eastmoney_fund"})
 REFRESH_AFTER = timedelta(days=30)
 # A fund whose fetch FAILED keeps its last good part and is re-asked only after this: the
 # frontend fires the enrichment on every load, so without it each page load re-asks Yahoo for
@@ -164,7 +167,7 @@ def apply_lookthrough(instrument_id: str, part: dict) -> dict | None:
     """Store a fetched part on an instrument. The whole part is replaced in one write; the store
     re-reads the row inside its own transaction, so a slow fetch never overwrites a newer edit
     to the instrument's other fields. Returns the instrument, or None if it no longer exists."""
-    if part.get("source") != SOURCE:
+    if part.get("source") not in ALLOWED_SOURCES:
         raise ValueError(
             "only a fetched look-through is stored here; a person's goes to constituents"
         )
@@ -223,17 +226,10 @@ def _targets(now: datetime) -> list[dict]:
     ]
 
 
-def refresh() -> dict | None:
-    """The enrichment seam: fetch the look-through of every yahoo-priced fund that has none or a
-    stale one. Flag off → None, and nothing leaves the machine."""
-    from backend.services.feature_flags import enabled
-
-    if not enabled("fund_lookthrough"):
-        return None
-    now = datetime.now(timezone.utc)
+def _refresh_yahoo(now: datetime) -> tuple[int, int]:
     targets = _targets(now)
     if not targets:
-        return {"checked": 0, "updated": 0}
+        return 0, 0
     symbols = [i["price_source_id"] for i in targets]
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(symbols), 8)) as ex:
         raws = dict(zip(symbols, ex.map(_fetch_raw, symbols)))
@@ -246,5 +242,28 @@ def refresh() -> dict | None:
         _FETCH_FAILURES.pop(inst["price_source_id"], None)
         if apply_lookthrough(inst["id"], parse(raw, now=now)) is not None:
             updated += 1
-    _log.info("fund look-through: checked %d, updated %d", len(targets), updated)
-    return {"checked": len(targets), "updated": updated}
+    return len(targets), updated
+
+
+def refresh() -> dict | None:
+    """The enrichment seam: fetch the look-through of every yahoo-priced fund that has none or a
+    stale one, then the disclosed data of every due `cn_fund` fund. Flag off → None, and nothing
+    leaves the machine."""
+    from backend.services.feature_flags import enabled
+
+    if not enabled("fund_lookthrough"):
+        return None
+    from backend.services import cn_fund_lookthrough
+
+    now = datetime.now(timezone.utc)
+    checked, updated = _refresh_yahoo(now)
+    try:
+        cn = cn_fund_lookthrough.refresh_now(now)
+    except Exception:  # noqa: BLE001 - a CN failure never breaks the Yahoo refresh
+        _log.info("cn fund look-through refresh failed", exc_info=True)
+        cn = None
+    if cn:
+        checked += int(cn.get("checked") or 0)
+        updated += int(cn.get("updated") or 0)
+    _log.info("fund look-through: checked %d, updated %d", checked, updated)
+    return {"checked": checked, "updated": updated}
